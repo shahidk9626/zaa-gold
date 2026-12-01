@@ -35,7 +35,34 @@ class RegisteredUserController extends Controller
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'phone' => ['required', 'string', 'max:15', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
+            'referral_code' => ['nullable', 'string', 'max:50'],
         ]);
+
+        $referredById = null;
+        if ($request->filled('referral_code')) {
+            $refCode = trim($request->referral_code);
+            $referrer = User::where('referral_code', $refCode)->first();
+
+            if (!$referrer || $referrer->isStaffOrAdmin()) {
+                throw ValidationException::withMessages([
+                    'referral_code' => 'Invalid referral code. Please check the code and try again.',
+                ]);
+            }
+
+            if ($referrer->status !== 'active') {
+                throw ValidationException::withMessages([
+                    'referral_code' => 'This referral code is no longer active.',
+                ]);
+            }
+
+            if ($referrer->email === $request->email || $referrer->phone === $request->phone) {
+                throw ValidationException::withMessages([
+                    'referral_code' => 'You cannot use your own referral code.',
+                ]);
+            }
+
+            $referredById = $referrer->id;
+        }
 
         $customerRole = \App\Models\Role::where('slug', 'customer')->first();
         $customerRoleId = $customerRole ? $customerRole->id : null;
@@ -46,6 +73,7 @@ class RegisteredUserController extends Controller
             'phone' => $request->phone,
             'password' => Hash::make($request->password),
             'role_id' => $customerRoleId,
+            'referred_by_staff_id' => $referredById,
             'status' => 'inactive',
             'profile_completed' => 0,
         ]);

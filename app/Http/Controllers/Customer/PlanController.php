@@ -337,6 +337,22 @@ class PlanController extends CustomerBaseController
             $referralCode = $code;
         }
 
+        // Auto-apply referral code stored at sign-up if none entered manually
+        if (!$referralCode) {
+            $customer = User::find($customerId);
+            if ($customer && $customer->referred_by_staff_id) {
+                $alreadyReferred = CustomerReferral::where('customer_id', $customerId)
+                    ->whereIn('status', ['Pending', 'Under Review', 'Approved', 'Completed'])
+                    ->exists();
+                if (!$alreadyReferred) {
+                    $referrer = User::find($customer->referred_by_staff_id);
+                    if ($referrer && $referrer->referral_code && $referrer->status === 'active' && !$referrer->isStaffOrAdmin()) {
+                        $referralCode = $referrer->referral_code;
+                    }
+                }
+            }
+        }
+
         try {
             $plan = EmiPlan::findOrFail($request->emi_plan_id);
             $eligibleOffers = app(\App\Services\OfferEligibilityService::class)->getEligibleOffersForPlan($plan);
