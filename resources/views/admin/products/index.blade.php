@@ -24,6 +24,17 @@
                     </div>
                 </div>
 
+                {{-- Product Type Filter --}}
+                <div class="row mb-3">
+                    <div class="col-md-3">
+                        <select id="filterProductType" class="form-control form-control-sm bg-white text-dark">
+                            <option value="">All Product Types</option>
+                            <option value="emi">EMI Products</option>
+                            <option value="ready_to_sell">Ready-to-Sell Products</option>
+                        </select>
+                    </div>
+                </div>
+
                 <div class="table-responsive">
                     <table id="productTable" class="table table-hover text-dark">
                         <thead>
@@ -40,9 +51,10 @@
                                 @endif
                                 <th>Thumbnail</th>
                                 <th>Product Name</th>
+                                <th>Type</th>
                                 <th>SKU</th>
                                 <th>Weight</th>
-                                <th>Currents Price</th>
+                                <th>Current Price</th>
                                 <th>Purity</th>
                                 <th>Category</th>
                                 <th class="text-center">Status</th>
@@ -69,7 +81,10 @@
         table = $('#productTable').DataTable({
             ajax: {
                 url: "{{ route('products.index') }}",
-                type: 'GET'
+                type: 'GET',
+                data: function(d) {
+                    d.product_type = $('#filterProductType').val();
+                }
             },
             columns: [
                 @if(hasPermission('product.delete'))
@@ -104,6 +119,16 @@
                     }
                 },
                 { data: 'name', className: 'font-weight-bold align-middle' },
+                {
+                    data: 'product_type',
+                    className: 'align-middle',
+                    render: function(data) {
+                        if (data === 'ready_to_sell') {
+                            return '<span class="badge badge-info">Ready to Sell</span>';
+                        }
+                        return '<span class="badge badge-warning text-dark">EMI</span>';
+                    }
+                },
                 { data: 'sku', className: 'align-middle' },
                 { 
                     data: 'weight_in_grams', 
@@ -181,6 +206,11 @@
                 "search": "",
                 "searchPlaceholder": "Search products..."
             }
+        });
+
+        // Product type filter
+        $('#filterProductType').on('change', function () {
+            table.ajax.reload(null, false);
         });
 
         // Select All Checkbox

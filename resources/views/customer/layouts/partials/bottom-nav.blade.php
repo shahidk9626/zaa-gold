@@ -7,6 +7,10 @@
         <i class="mdi mdi-cart-plus"></i>
         <span>Buy Plans</span>
     </a>
+    <a href="{{ route('customer.ready-to-sell.index') }}" class="{{ request()->routeIs('customer.ready-to-sell.*', 'customer.direct-orders.*', 'customer.direct-sale.*') ? 'active' : '' }}">
+        <i class="mdi mdi-storefront"></i>
+        <span>Buy Gold</span>
+    </a>
     <a href="{{ route('customer.my-plans.index') }}" class="{{ request()->routeIs('customer.my-plans.*') ? 'active' : '' }}">
         <i class="mdi mdi-wallet"></i>
         <span>My Plans</span>

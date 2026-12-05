@@ -17,21 +17,38 @@ class OfferEligibilityService
     }
 
     /**
-     * Get all active eligible offers mapped to a plan
+     * Get all active eligible offers mapped to a plan, filtered by customer when provided.
+     *
+     * General offers (no customer assignments) are always included.
+     * Customer-specific offers are included only when the given customer is assigned.
      *
      * @param EmiPlan $plan
+     * @param User|null $customer  The authenticated customer; null returns only general offers
      * @return \Illuminate\Database\Eloquent\Collection
      */
-    public function getEligibleOffersForPlan(EmiPlan $plan)
+    public function getEligibleOffersForPlan(EmiPlan $plan, ?User $customer = null)
     {
-        return $plan->offers()
+        $offers = $plan->offers()
             ->active()
+            ->with('customers:id')
             ->orderBy('priority', 'desc')
             ->get();
+
+        return $offers->filter(function (Offer $offer) use ($customer) {
+            $customerIds = $offer->customers->pluck('id');
+
+            // General offer: no customer assignments → visible to all
+            if ($customerIds->isEmpty()) {
+                return true;
+            }
+
+            // Customer-specific offer: visible only to assigned customer
+            return $customer !== null && $customerIds->contains($customer->id);
+        })->values();
     }
 
     /**
-     * Check if a specific offer is eligible for a plan
+     * Check if a specific offer is eligible for a plan and optionally for a customer.
      *
      * @param Offer $offer
      * @param EmiPlan $plan
@@ -55,26 +72,40 @@ class OfferEligibilityService
             return false;
         }
 
-        // 2. Mapping check
+        // 2. Plan mapping check
         $isMapped = $offer->emiPlans()->where('emi_plans.id', $plan->id)->exists();
         if (!$isMapped) {
             return false;
+        }
+
+        // 3. Customer eligibility check
+        $assignedCustomerIds = $offer->customers()->pluck('users.id');
+        if ($assignedCustomerIds->isNotEmpty()) {
+            if ($customer === null || !$assignedCustomerIds->contains($customer->id)) {
+                return false;
+            }
         }
 
         return true;
     }
 
     /**
-     * Validate offer rules for a booking/calculation
+     * Validate offer rules for a booking/calculation, including customer eligibility.
      *
      * @param Offer $offer
      * @param EmiPlan $plan
      * @param float $grandTotal
+     * @param User|null $customer
      * @return string|null Error message, or null if valid
      */
-    public function validateOfferForBooking(Offer $offer, EmiPlan $plan, float $grandTotal): ?string
+    public function validateOfferForBooking(Offer $offer, EmiPlan $plan, float $grandTotal, ?User $customer = null): ?string
     {
-        if (!$this->isOfferEligible($offer, $plan)) {
+        if (!$this->isOfferEligible($offer, $plan, $customer)) {
+            // Check whether the failure was specifically due to customer restriction
+            $assignedCustomerIds = $offer->customers()->pluck('users.id');
+            if ($assignedCustomerIds->isNotEmpty()) {
+                return 'This offer is not available for your account.';
+            }
             return 'The selected offer is not active or not applicable to this EMI Plan.';
         }
 

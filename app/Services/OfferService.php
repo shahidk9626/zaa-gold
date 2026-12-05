@@ -15,13 +15,16 @@ class OfferService
     {
         return DB::transaction(function () use ($data) {
             $plans = $data['plans'] ?? [];
-            unset($data['plans']);
+            $customers = $data['customers'] ?? [];
+            unset($data['plans'], $data['customers']);
 
             $offer = Offer::create($data);
 
             if (!empty($plans)) {
                 $offer->emiPlans()->sync($plans);
             }
+
+            $offer->customers()->sync($customers);
 
             return $offer;
         });
@@ -36,11 +39,13 @@ class OfferService
             $offer = Offer::findOrFail($id);
 
             $plans = $data['plans'] ?? [];
-            unset($data['plans']);
+            $customers = $data['customers'] ?? [];
+            unset($data['plans'], $data['customers']);
 
             $offer->update($data);
 
             $offer->emiPlans()->sync($plans);
+            $offer->customers()->sync($customers);
 
             return $offer;
         });

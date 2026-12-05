@@ -78,6 +78,25 @@
                         </div>
 
                         <div class="col-12 form-group">
+                            <label class="text-dark">Restrict to Specific Customers <small class="text-muted">(Optional)</small></label>
+                            <select name="customers[]" class="form-control select2-customers" multiple="multiple" style="width: 100%;">
+                                @foreach($customers as $customer)
+                                    <option value="{{ $customer->id }}" {{ $offer->customers->contains($customer->id) ? 'selected' : '' }}>
+                                        #{{ $customer->id }} – {{ $customer->name }} ({{ $customer->email }})
+                                    </option>
+                                @endforeach
+                            </select>
+                            <small class="text-muted">
+                                @if($offer->customers->isNotEmpty())
+                                    <span class="text-warning font-weight-bold">Customer-specific:</span> Currently restricted to {{ $offer->customers->count() }} customer(s).
+                                    Remove all to make this a general offer.
+                                @else
+                                    Leave empty to keep this a general offer. Select customers to restrict access.
+                                @endif
+                            </small>
+                        </div>
+
+                        <div class="col-12 form-group">
                             <label class="text-dark">Offer Description</label>
                             <textarea name="offer_description" rows="3" class="form-control bg-white text-dark" placeholder="Describe the terms and benefits...">{{ $offer->offer_description }}</textarea>
                         </div>
@@ -143,11 +162,26 @@
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
     $(document).ready(function () {
-        // Initialize Select2
+        // Initialize Select2 – Gold Plans
         $('.select2-plans').select2({
             placeholder: "Select applicable Gold Plans",
             allowClear: true,
             closeOnSelect: false
+        });
+
+        // Initialize Select2 – Customer Restriction (server-side search)
+        $('.select2-customers').select2({
+            placeholder: "Search and select customers (optional)…",
+            allowClear: true,
+            closeOnSelect: false,
+            ajax: {
+                url: "{{ route('offers.customers.search') }}",
+                dataType: 'json',
+                delay: 300,
+                data: function (params) { return { q: params.term }; },
+                processResults: function (data) { return { results: data }; },
+                cache: true
+            }
         });
 
         // Trigger dynamic type fields

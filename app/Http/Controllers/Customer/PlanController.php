@@ -15,6 +15,7 @@ use Illuminate\View\View;
 use Illuminate\Http\JsonResponse;
 use App\Models\User;
 use App\Models\CustomerReferral;
+use Illuminate\Support\Facades\Auth;
 
 class PlanController extends CustomerBaseController
 {
@@ -44,7 +45,7 @@ class PlanController extends CustomerBaseController
     {
         $goldPrice = $this->customerService->getGoldPriceWithTrend();
         
-        $products = Product::where('status', 'active')->orderBy('display_order')->get();
+        $products = Product::where('status', 'active')->where('product_type', 'emi')->orderBy('display_order')->get();
         $totalActiveProducts = $products->count();
 
         // Enrich products with computed price and starting EMI
@@ -143,7 +144,7 @@ class PlanController extends CustomerBaseController
      */
     public function show($id): View
     {
-        $product = Product::where('status', 'active')->findOrFail($id);
+        $product = Product::where('status', 'active')->where('product_type', 'emi')->findOrFail($id);
         $productPrice = $this->pricingService->calculateCurrentProductPrice($product);
         $goldPrice = $this->customerService->getGoldPriceWithTrend();
         
@@ -159,7 +160,7 @@ class PlanController extends CustomerBaseController
                 $product->weight_in_grams >= $plan->minimum_gold_weight && 
                 $product->weight_in_grams <= $plan->maximum_gold_weight) {
                 
-                $eligibleOffers = app(\App\Services\OfferEligibilityService::class)->getEligibleOffersForPlan($plan);
+                $eligibleOffers = app(\App\Services\OfferEligibilityService::class)->getEligibleOffersForPlan($plan, Auth::user());
                 $bestOffer = $eligibleOffers->first();
 
                 // Calculate base plan details without auto-applying any offer by default
@@ -205,12 +206,12 @@ class PlanController extends CustomerBaseController
      */
     public function calculatePriceSheet($productId, $planId): JsonResponse
     {
-        $product = Product::where('status', 'active')->findOrFail($productId);
+        $product = Product::where('status', 'active')->where('product_type', 'emi')->findOrFail($productId);
         $plan = EmiPlan::where('status', 'active')->findOrFail($planId);
         $productPrice = $this->pricingService->calculateCurrentProductPrice($product);
         
-        $eligibleOffers = app(\App\Services\OfferEligibilityService::class)->getEligibleOffersForPlan($plan);
-        
+        $eligibleOffers = app(\App\Services\OfferEligibilityService::class)->getEligibleOffersForPlan($plan, Auth::user());
+
         $selectedOffer = null;
         $offerId = request()->input('offer_id');
         if ($offerId !== null && $offerId !== '') {
@@ -294,7 +295,7 @@ class PlanController extends CustomerBaseController
         ]);
 
         $customerId = $this->customerId();
-        $product = Product::findOrFail($request->product_id);
+        $product = Product::where('product_type', 'emi')->findOrFail($request->product_id);
         $weight = (float)$product->weight_in_grams;
 
         if (!$this->bookingService->canPurchaseGold($customerId, $weight)) {
@@ -355,13 +356,18 @@ class PlanController extends CustomerBaseController
 
         try {
             $plan = EmiPlan::findOrFail($request->emi_plan_id);
-            $eligibleOffers = app(\App\Services\OfferEligibilityService::class)->getEligibleOffersForPlan($plan);
-            
+            $customer = Auth::user();
+            $eligibleOffers = app(\App\Services\OfferEligibilityService::class)->getEligibleOffersForPlan($plan, $customer);
+
             $selectedOffer = null;
             if ($request->filled('offer_id') && $request->offer_id !== 'none' && $request->offer_id !== 'null') {
+                // Only accept an offer that passed the customer eligibility filter
                 $selectedOffer = $eligibleOffers->firstWhere('id', $request->offer_id);
+                if ($selectedOffer === null) {
+                    return back()->with('error', 'This offer is not available for your account.')->withInput();
+                }
             }
-            
+
             $offerId = $selectedOffer ? $selectedOffer->id : null;
 
             $booking = $this->bookingService->createDraftBookingForPayment(

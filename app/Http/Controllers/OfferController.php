@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Offer;
 use App\Models\EmiPlan;
+use App\Models\Role;
+use App\Models\User;
 use App\Services\OfferService;
 use App\Services\OfferEligibilityService;
 use Illuminate\Http\Request;
@@ -39,7 +41,8 @@ class OfferController extends Controller
     public function create()
     {
         $plans = EmiPlan::where('status', 'active')->orderBy('plan_name')->get();
-        return view('admin.offers.create', compact('plans'));
+        $customers = $this->getCustomerList();
+        return view('admin.offers.create', compact('plans', 'customers'));
     }
 
     /**
@@ -63,6 +66,8 @@ class OfferController extends Controller
             'status' => 'required|string|in:Draft,Active,Inactive,Expired',
             'plans' => 'nullable|array',
             'plans.*' => 'exists:emi_plans,id',
+            'customers' => 'nullable|array',
+            'customers.*' => 'exists:users,id',
         ];
 
         $data = $request->validate($rules);
@@ -104,9 +109,10 @@ class OfferController extends Controller
      */
     public function edit($id)
     {
-        $offer = Offer::with('emiPlans')->findOrFail($id);
+        $offer = Offer::with(['emiPlans', 'customers'])->findOrFail($id);
         $plans = EmiPlan::where('status', 'active')->orderBy('plan_name')->get();
-        return view('admin.offers.edit', compact('offer', 'plans'));
+        $customers = $this->getCustomerList();
+        return view('admin.offers.edit', compact('offer', 'plans', 'customers'));
     }
 
     /**
@@ -132,6 +138,8 @@ class OfferController extends Controller
             'status' => 'required|string|in:Draft,Active,Inactive,Expired',
             'plans' => 'nullable|array',
             'plans.*' => 'exists:emi_plans,id',
+            'customers' => 'nullable|array',
+            'customers.*' => 'exists:users,id',
         ];
 
         $data = $request->validate($rules);
@@ -190,6 +198,48 @@ class OfferController extends Controller
         } catch (\Exception $e) {
             return response()->json(['error' => $e->getMessage()], 422);
         }
+    }
+
+    /**
+     * AJAX customer search for the offer assignment dropdown
+     */
+    public function searchCustomers(Request $request)
+    {
+        $search = trim($request->input('q', ''));
+        $customerRoleId = Role::where('slug', 'customer')->value('id');
+
+        $query = User::where('role_id', $customerRoleId)
+            ->where('status', 'active')
+            ->with('customerDetail:user_id,father_name')
+            ->select('id', 'name', 'email');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%")
+                  ->orWhere('id', 'like', "%{$search}%");
+            });
+        }
+
+        $customers = $query->orderBy('name')->limit(50)->get();
+
+        return response()->json($customers->map(fn ($c) => [
+            'id' => $c->id,
+            'text' => "#{$c->id} – {$c->name} ({$c->email})",
+        ]));
+    }
+
+    /**
+     * Load full customer list for blade select (small to medium lists)
+     */
+    private function getCustomerList()
+    {
+        $customerRoleId = Role::where('slug', 'customer')->value('id');
+        return User::where('role_id', $customerRoleId)
+            ->where('status', 'active')
+            ->select('id', 'name', 'email')
+            ->orderBy('name')
+            ->get();
     }
 
     /**

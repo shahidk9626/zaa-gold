@@ -12,12 +12,18 @@ class PaymentProcessingService
     public function __construct(
         protected BookingService $bookingService,
         protected PaymentService $paymentService,
-        protected InvoiceService $invoiceService
+        protected InvoiceService $invoiceService,
+        protected DirectSaleOrderService $directSaleOrderService,
+        protected DirectSaleInvoiceService $directSaleInvoiceService
     ) {
     }
 
     public function confirmBookingPayment(PaymentTransaction $transaction, array $verification): PaymentTransaction
     {
+        if ($transaction->payment_type === 'direct_sale') {
+            return $this->confirmDirectSalePayment($transaction, $verification);
+        }
+
         if ($transaction->payment_type === 'emi') {
             return $this->confirmEmiPayment($transaction, $verification);
         }
@@ -173,6 +179,56 @@ class PaymentProcessingService
             $this->log('emi_payment_success', "EMI #{$schedule->installment_number} payment {$transaction->transaction_number} verified.", $booking->id, $transaction->customer_id);
             $this->log('emi_paid', "EMI #{$schedule->installment_number} marked paid for booking {$booking->booking_number}.", $booking->id, $transaction->customer_id);
             $this->log('outstanding_updated', "Outstanding updated after EMI #{$schedule->installment_number} payment.", $booking->id, $transaction->customer_id);
+
+            return $transaction->refresh();
+        });
+    }
+
+    public function confirmDirectSalePayment(PaymentTransaction $transaction, array $verification): PaymentTransaction
+    {
+        return DB::transaction(function () use ($transaction, $verification) {
+            $transaction = PaymentTransaction::query()
+                ->whereKey($transaction->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($transaction->isSuccessful()) {
+                return $transaction;
+            }
+
+            $order = \App\Models\DirectSaleOrder::query()
+                ->whereKey($transaction->direct_sale_order_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($order->isPaid()) {
+                return $transaction;
+            }
+
+            if (!$verification['success']) {
+                $this->markFailed($transaction, $verification);
+                return $transaction->refresh();
+            }
+
+            $payment = $verification['payment'] ?? [];
+            $transaction->update([
+                'gateway_payment_id' => $payment['cf_payment_id'] ?? $payment['payment_id'] ?? $transaction->gateway_payment_id,
+                'gateway_reference' => $payment['bank_reference'] ?? $payment['auth_id'] ?? $transaction->gateway_reference,
+                'payment_status' => 'Success',
+                'gateway_response' => $verification,
+                'failure_reason' => null,
+                'verified_at' => now(),
+                'paid_at' => now(),
+                'updated_by_id' => auth()->id(),
+            ]);
+
+            $directSalePayment = $this->directSaleOrderService->confirmOrder($order, $transaction);
+
+            if (!\App\Models\GstInvoice::where('direct_sale_order_id', $order->id)->exists()) {
+                $this->directSaleInvoiceService->generateInvoice($order, $directSalePayment);
+            }
+
+            $this->log('direct_sale_payment_success', "Direct sale payment {$transaction->transaction_number} verified. Order {$order->order_number} confirmed.", $order->id, $transaction->customer_id);
 
             return $transaction->refresh();
         });

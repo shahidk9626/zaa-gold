@@ -20,6 +20,11 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/admin/offers/update/{id}', [OfferController::class, 'update'])->name('offers.update');
     });
 
+    // Customer search for offer assignment (requires create or edit permission)
+    Route::middleware('permission:offers.create')->group(function () {
+        Route::get('/admin/offers/customers/search', [OfferController::class, 'searchCustomers'])->name('offers.customers.search');
+    });
+
     Route::middleware('permission:offers.delete')->group(function () {
         Route::delete('/admin/offers/delete/{id}', [OfferController::class, 'destroy'])->name('offers.destroy');
     });

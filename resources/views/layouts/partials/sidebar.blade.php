@@ -72,6 +72,9 @@
           <li class="nav-item">
             <a class="nav-link" href="{{ route('bookings.index') }}">Bookings</a>
           </li>
+          <li class="nav-item">
+            <a class="nav-link" href="{{ route('admin.direct-sale-orders.index') }}">Direct Sale Orders</a>
+          </li>
           @endif
           @if(hasPermission('purchase-preview.view'))
           <li class="nav-item">

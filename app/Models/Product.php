@@ -13,6 +13,7 @@ class Product extends Model
     use SoftDeletes, LogsActivity, HasCreatorUpdater;
 
     protected $fillable = [
+        'product_type',
         'name',
         'slug',
         'sku',
@@ -25,13 +26,42 @@ class Product extends Model
         'thumbnail',
         'gallery_images',
         'status',
+        // Charge config for ready_to_sell products
+        'gst_on_gold_enabled',
+        'gst_on_gold_percent',
+        'making_charge_enabled',
+        'making_charge_type',
+        'making_charge_value',
+        'storage_charge_enabled',
+        'storage_charge_type',
+        'storage_charge_value',
+        'gst_on_charges_enabled',
+        'gst_on_charges_percent',
     ];
 
     protected $casts = [
         'gallery_images' => 'array',
         'weight_in_grams' => 'decimal:2',
         'purity' => 'decimal:2',
+        'gst_on_gold_enabled' => 'boolean',
+        'gst_on_gold_percent' => 'decimal:2',
+        'making_charge_enabled' => 'boolean',
+        'making_charge_value' => 'decimal:2',
+        'storage_charge_enabled' => 'boolean',
+        'storage_charge_value' => 'decimal:2',
+        'gst_on_charges_enabled' => 'boolean',
+        'gst_on_charges_percent' => 'decimal:2',
     ];
+
+    public function isEmi(): bool
+    {
+        return $this->product_type === 'emi';
+    }
+
+    public function isReadyToSell(): bool
+    {
+        return $this->product_type === 'ready_to_sell';
+    }
 
     protected $appends = [
         'calculated_price',

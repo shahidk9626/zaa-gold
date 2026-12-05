@@ -32,6 +32,22 @@
     </li>
 
     <li class="nav-item">
+      <a class="nav-link {{ request()->routeIs('customer.ready-to-sell.*', 'customer.direct-orders.*', 'customer.direct-sale.*') ? 'active' : '' }}"
+         data-toggle="collapse" href="#customer-rts-menu"
+         aria-expanded="{{ request()->routeIs('customer.ready-to-sell.*', 'customer.direct-orders.*', 'customer.direct-sale.*') ? 'true' : 'false' }}">
+        <i class="mdi mdi-storefront menu-icon"></i>
+        <span class="menu-title">Ready to Sell</span>
+        <i class="menu-arrow"></i>
+      </a>
+      <div class="collapse {{ request()->routeIs('customer.ready-to-sell.*', 'customer.direct-orders.*', 'customer.direct-sale.*') ? 'show' : '' }}" id="customer-rts-menu">
+        <ul class="nav flex-column sub-menu">
+          <li class="nav-item"><a class="nav-link {{ request()->routeIs('customer.ready-to-sell.*') ? 'active' : '' }}" href="{{ route('customer.ready-to-sell.index') }}">Browse Products</a></li>
+          <li class="nav-item"><a class="nav-link {{ request()->routeIs('customer.direct-orders.*') ? 'active' : '' }}" href="{{ route('customer.direct-orders.index') }}">My Purchases</a></li>
+        </ul>
+      </div>
+    </li>
+
+    <li class="nav-item">
       <a class="nav-link" data-toggle="collapse" href="#customer-plans-menu" aria-expanded="{{ request()->routeIs('customer.my-plans.*', 'customer.emi.*', 'customer.outstanding.*') ? 'true' : 'false' }}">
         <i class="mdi mdi-wallet menu-icon"></i>
         <span class="menu-title">My Plans</span>

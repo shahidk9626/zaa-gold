@@ -13,6 +13,7 @@ class PaymentTransaction extends Model
     protected $fillable = [
         'transaction_number',
         'booking_id',
+        'direct_sale_order_id',
         'emi_schedule_id',
         'customer_id',
         'payment_type',
@@ -57,6 +58,11 @@ class PaymentTransaction extends Model
     public function booking()
     {
         return $this->belongsTo(GoldBooking::class, 'booking_id');
+    }
+
+    public function directSaleOrder()
+    {
+        return $this->belongsTo(DirectSaleOrder::class, 'direct_sale_order_id');
     }
 
     public function customer()

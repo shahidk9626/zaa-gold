@@ -16,6 +16,7 @@ class UpdateProductRequest extends FormRequest
         $productId = $this->route('id');
 
         return [
+            'product_type' => 'required|string|in:emi,ready_to_sell',
             'name' => 'required|string|max:255|unique:products,name,' . $productId,
             'sku' => 'required|string|max:255|unique:products,sku,' . $productId,
             'gold_type' => 'required|string|in:24K,22K',
@@ -28,6 +29,17 @@ class UpdateProductRequest extends FormRequest
             'gallery_images' => 'nullable|array',
             'gallery_images.*' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
             'status' => 'required|string|in:active,inactive',
+            // Ready-to-sell charge config
+            'gst_on_gold_enabled' => 'nullable|boolean',
+            'gst_on_gold_percent' => 'nullable|numeric|min:0|max:100',
+            'making_charge_enabled' => 'nullable|boolean',
+            'making_charge_type' => 'nullable|string|in:percentage,fixed',
+            'making_charge_value' => 'nullable|numeric|min:0',
+            'storage_charge_enabled' => 'nullable|boolean',
+            'storage_charge_type' => 'nullable|string|in:percentage,fixed',
+            'storage_charge_value' => 'nullable|numeric|min:0',
+            'gst_on_charges_enabled' => 'nullable|boolean',
+            'gst_on_charges_percent' => 'nullable|numeric|min:0|max:100',
         ];
     }
 }

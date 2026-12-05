@@ -61,6 +61,16 @@ class Offer extends Model
         return $this->belongsToMany(EmiPlan::class, 'emi_plan_offers', 'offer_id', 'emi_plan_id');
     }
 
+    public function customers()
+    {
+        return $this->belongsToMany(User::class, 'offer_customer', 'offer_id', 'customer_id')->withTimestamps();
+    }
+
+    public function isCustomerSpecific(): bool
+    {
+        return $this->customers()->exists();
+    }
+
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');

@@ -14,7 +14,11 @@ class ProductController extends Controller
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            $products = Product::latest()->get();
+            $query = Product::latest();
+            if ($request->filled('product_type')) {
+                $query->where('product_type', $request->product_type);
+            }
+            $products = $query->get();
             return response()->json(['data' => $products]);
         }
         return view('admin.products.index');
@@ -29,6 +33,18 @@ class ProductController extends Controller
     {
         $data = $request->validated();
         $data['slug'] = Str::slug($request->name);
+
+        // Normalize boolean checkbox fields (unchecked sends nothing, checked sends '1')
+        $data['gst_on_gold_enabled'] = (bool) ($data['gst_on_gold_enabled'] ?? false);
+        $data['making_charge_enabled'] = (bool) ($data['making_charge_enabled'] ?? false);
+        $data['storage_charge_enabled'] = (bool) ($data['storage_charge_enabled'] ?? false);
+        $data['gst_on_charges_enabled'] = (bool) ($data['gst_on_charges_enabled'] ?? false);
+
+        // Normalize nullable numeric charge fields — NOT NULL columns must never receive null
+        $data['gst_on_gold_percent'] = $data['gst_on_gold_percent'] ?? 3.00;
+        $data['making_charge_value'] = $data['making_charge_value'] ?? 0.00;
+        $data['storage_charge_value'] = $data['storage_charge_value'] ?? 0.00;
+        $data['gst_on_charges_percent'] = $data['gst_on_charges_percent'] ?? 18.00;
 
         if ($request->hasFile('thumbnail')) {
             $data['thumbnail'] = $request->file('thumbnail')->store('products/thumbnails', 'public');
@@ -77,6 +93,16 @@ class ProductController extends Controller
         $product = Product::findOrFail($id);
         $data = $request->validated();
         $data['slug'] = Str::slug($request->name);
+
+        $data['gst_on_gold_enabled'] = (bool) ($data['gst_on_gold_enabled'] ?? false);
+        $data['making_charge_enabled'] = (bool) ($data['making_charge_enabled'] ?? false);
+        $data['storage_charge_enabled'] = (bool) ($data['storage_charge_enabled'] ?? false);
+        $data['gst_on_charges_enabled'] = (bool) ($data['gst_on_charges_enabled'] ?? false);
+
+        $data['gst_on_gold_percent'] = $data['gst_on_gold_percent'] ?? 3.00;
+        $data['making_charge_value'] = $data['making_charge_value'] ?? 0.00;
+        $data['storage_charge_value'] = $data['storage_charge_value'] ?? 0.00;
+        $data['gst_on_charges_percent'] = $data['gst_on_charges_percent'] ?? 18.00;
 
         if ($request->hasFile('thumbnail')) {
             if ($product->thumbnail) {

@@ -15,6 +15,8 @@ class GstInvoice extends Model
         'invoice_number',
         'booking_id',
         'payment_id',
+        'direct_sale_order_id',
+        'direct_sale_payment_id',
         'customer_id',
         'invoice_date',
         'customer_name',
@@ -83,6 +85,16 @@ class GstInvoice extends Model
     public function payment()
     {
         return $this->belongsTo(BookingPayment::class, 'payment_id');
+    }
+
+    public function directSaleOrder()
+    {
+        return $this->belongsTo(DirectSaleOrder::class, 'direct_sale_order_id');
+    }
+
+    public function directSalePayment()
+    {
+        return $this->belongsTo(DirectSalePayment::class, 'direct_sale_payment_id');
     }
 
     public function customer()
