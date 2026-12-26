@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\ActivityLog;
 use App\Models\FranchiseEnquiry;
 use App\Models\User;
-use App\Models\ActivityLog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Request;
 
@@ -17,27 +17,27 @@ class FranchiseService
     {
         $query = FranchiseEnquiry::with(['assignedStaff'])->latest();
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $search = $filters['search'];
             $query->where(function ($q) use ($search) {
-                $q->where('full_name', 'like', '%' . $search . '%')
-                  ->orWhere('mobile', 'like', '%' . $search . '%')
-                  ->orWhere('email', 'like', '%' . $search . '%')
-                  ->orWhere('city', 'like', '%' . $search . '%')
-                  ->orWhere('state', 'like', '%' . $search . '%');
+                $q->where('full_name', 'like', '%'.$search.'%')
+                    ->orWhere('mobile', 'like', '%'.$search.'%')
+                    ->orWhere('email', 'like', '%'.$search.'%')
+                    ->orWhere('city', 'like', '%'.$search.'%')
+                    ->orWhere('state', 'like', '%'.$search.'%');
             });
         }
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['assigned_to'])) {
+        if (! empty($filters['assigned_to'])) {
             $query->where('assigned_to', $filters['assigned_to']);
         }
 
-        if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-            $query->whereBetween('created_at', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+        if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+            $query->whereBetween('created_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
         }
 
         return $query->paginate($perPage)->withQueryString();
@@ -48,7 +48,7 @@ class FranchiseService
      */
     public function getAssigneeList()
     {
-        return User::whereHas('role', function($q) {
+        return User::whereHas('role', function ($q) {
             $q->whereIn('slug', ['super-admin', 'admin', 'staff']);
         })->where('status', 'active')->orderBy('name')->get();
     }
@@ -90,7 +90,7 @@ class FranchiseService
             'franchise_enquiry',
             $enquiry->id,
             'status_updated',
-            "Status updated from {$oldStatus} to {$status}." . ($remarks ? " Remarks: {$remarks}" : "")
+            "Status updated from {$oldStatus} to {$status}.".($remarks ? " Remarks: {$remarks}" : '')
         );
     }
 
@@ -103,7 +103,7 @@ class FranchiseService
             'franchise_enquiry',
             $enquiry->id,
             'internal_note',
-            "Internal Note: " . $note
+            'Internal Note: '.$note
         );
     }
 
@@ -126,13 +126,20 @@ class FranchiseService
     {
         $userAgent = Request::header('User-Agent');
         $browser = 'Unknown';
-        if (!empty($userAgent)) {
-            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) $browser = 'Internet Explorer';
-            elseif (strpos($userAgent, 'Firefox') !== false) $browser = 'Firefox';
-            elseif (strpos($userAgent, 'Chrome') !== false) $browser = 'Chrome';
-            elseif (strpos($userAgent, 'Safari') !== false) $browser = 'Safari';
-            elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) $browser = 'Opera';
-            elseif (strpos($userAgent, 'Edge') !== false) $browser = 'Edge';
+        if (! empty($userAgent)) {
+            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) {
+                $browser = 'Internet Explorer';
+            } elseif (strpos($userAgent, 'Firefox') !== false) {
+                $browser = 'Firefox';
+            } elseif (strpos($userAgent, 'Chrome') !== false) {
+                $browser = 'Chrome';
+            } elseif (strpos($userAgent, 'Safari') !== false) {
+                $browser = 'Safari';
+            } elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) {
+                $browser = 'Opera';
+            } elseif (strpos($userAgent, 'Edge') !== false) {
+                $browser = 'Edge';
+            }
         }
 
         ActivityLog::create([

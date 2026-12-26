@@ -26,7 +26,7 @@ class AddressService
     {
         return DB::transaction(function () use ($customerId, $data) {
             $hasAddress = CustomerAddress::where('customer_id', $customerId)->exists();
-            $isDefault = (bool)($data['is_default'] ?? !$hasAddress);
+            $isDefault = (bool) ($data['is_default'] ?? ! $hasAddress);
 
             if ($isDefault) {
                 CustomerAddress::where('customer_id', $customerId)->update(['is_default' => false]);
@@ -88,7 +88,7 @@ class AddressService
         $customer = User::with('customerDetail')->find($customerId);
         $detail = $customer?->customerDetail;
 
-        if (!$detail || empty($detail->address)) {
+        if (! $detail || empty($detail->address)) {
             return;
         }
 

@@ -6,9 +6,7 @@ use App\Models\PaymentTransaction;
 
 class PaymentReconciliationService
 {
-    public function __construct(protected PaymentGatewayService $paymentGatewayService)
-    {
-    }
+    public function __construct(protected PaymentGatewayService $paymentGatewayService) {}
 
     public function statusFor(PaymentTransaction $transaction): array
     {

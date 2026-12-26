@@ -2,32 +2,31 @@
 
 namespace App\Services;
 
-use App\Models\GoldBooking;
-use App\Models\BookingEmiSchedule;
-use App\Models\BookingDelivery;
-use App\Models\ActivityLog;
-use App\Events\DeliveryRequestedEvent;
 use App\Events\DeliveryApprovedEvent;
-use App\Events\DeliveryDispatchedEvent;
-use App\Events\DeliveryDeliveredEvent;
-use App\Events\DeliveryReadyForDispatchEvent;
-use App\Events\DeliveryTrackingUpdatedEvent;
 use App\Events\DeliveryCollectedEvent;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Request;
-use Illuminate\Support\Str;
+use App\Events\DeliveryDeliveredEvent;
+use App\Events\DeliveryDispatchedEvent;
+use App\Events\DeliveryReadyForDispatchEvent;
+use App\Events\DeliveryRequestedEvent;
+use App\Events\DeliveryTrackingUpdatedEvent;
+use App\Models\ActivityLog;
+use App\Models\BookingDelivery;
+use App\Models\BookingEmiSchedule;
+use App\Models\GoldBooking;
+use App\Models\GstInvoice;
+use App\Models\SystemSetting;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Storage;
 
 class DeliveryService
 {
     public function __construct(
         protected AddressService $addressService,
         protected FinancialCalculationService $financialService
-    )
-    {
-    }
+    ) {}
 
     /**
      * Request delivery for completed bookings with zero outstanding balance
@@ -47,7 +46,7 @@ class DeliveryService
             ->whereNotIn('status', ['Paid', 'Waived'])
             ->exists();
         if ($hasUnpaid) {
-            throw new \Exception("Delivery request is blocked because there is a remaining outstanding balance on this booking plan.");
+            throw new \Exception('Delivery request is blocked because there is a remaining outstanding balance on this booking plan.');
         }
 
         // 3. Prevent duplicate active delivery requests
@@ -55,23 +54,23 @@ class DeliveryService
             ->whereNotIn('delivery_status', ['Cancelled', 'Returned', 'Rejected'])
             ->exists();
         if ($activeRequest) {
-            throw new \Exception("An active delivery request already exists for this booking.");
+            throw new \Exception('An active delivery request already exists for this booking.');
         }
 
         return DB::transaction(function () use ($booking, $data) {
             $deliveryNumber = $this->generateDeliveryNumber();
 
-            $delivery = new BookingDelivery();
+            $delivery = new BookingDelivery;
             $delivery->delivery_number = $deliveryNumber;
             $delivery->booking_id = $booking->id;
             $delivery->customer_id = $booking->customer_id;
             $delivery->delivery_method = $data['delivery_method']; // Courier, Branch Pickup, legacy Office Pickup
             $delivery->delivery_status = 'Pending Admin Approval';
             $delivery->request_date = now();
-            
+
             if ($data['delivery_method'] === 'Courier') {
-                if (!empty($data['customer_address_id'])) {
-                    $address = $this->addressService->findForCustomer($booking->customer_id, (int)$data['customer_address_id']);
+                if (! empty($data['customer_address_id'])) {
+                    $address = $this->addressService->findForCustomer($booking->customer_id, (int) $data['customer_address_id']);
                     $delivery->fill($this->addressService->snapshot($address));
                     $this->logActivityDirect('address_selected', "Address {$address->address_name} selected for delivery {$deliveryNumber}.", $booking->id);
                 } else {
@@ -103,20 +102,20 @@ class DeliveryService
      */
     public function approveDelivery(BookingDelivery $delivery, array $data = [])
     {
-        if (!in_array($delivery->delivery_status, ['Requested', 'Pending Admin Approval', 'Hold'])) {
+        if (! in_array($delivery->delivery_status, ['Requested', 'Pending Admin Approval', 'Hold'])) {
             throw new \Exception("Only pending or held deliveries can be approved. Current status: {$delivery->delivery_status}.");
         }
 
         return DB::transaction(function () use ($delivery, $data) {
             $delivery->delivery_status = 'Approved';
             $delivery->approved_date = now();
-            
+
             // Generate OTP for Office/Branch pickup
             if (in_array($delivery->delivery_method, ['Office Pickup', 'Branch Pickup'])) {
                 $delivery->otp = str_pad(rand(0, 999999), 6, '0', STR_PAD_LEFT);
                 $expiryHours = config('app.delivery_otp_expiry_hours', 24);
                 $delivery->otp_expires_at = now()->addHours($expiryHours);
-                
+
                 $this->logActivityDirect('otp_generated', "OTP generated for Delivery {$delivery->delivery_number}", $delivery->booking_id);
             }
 
@@ -142,7 +141,7 @@ class DeliveryService
     public function rejectDelivery(BookingDelivery $delivery, string $reason)
     {
         if (in_array($delivery->delivery_status, ['Delivered', 'Collected'])) {
-            throw new \Exception("Cannot reject a completed delivery.");
+            throw new \Exception('Cannot reject a completed delivery.');
         }
 
         return DB::transaction(function () use ($delivery, $reason) {
@@ -179,8 +178,8 @@ class DeliveryService
 
     public function markReadyForDispatch(BookingDelivery $delivery, array $data = [])
     {
-        if (!in_array($delivery->delivery_status, ['Approved', 'Hold'])) {
-            throw new \Exception("Only Approved or Held deliveries can be marked ready.");
+        if (! in_array($delivery->delivery_status, ['Approved', 'Hold'])) {
+            throw new \Exception('Only Approved or Held deliveries can be marked ready.');
         }
 
         return DB::transaction(function () use ($delivery, $data) {
@@ -203,14 +202,14 @@ class DeliveryService
      */
     public function dispatchDelivery(BookingDelivery $delivery, array $data)
     {
-        if (!in_array($delivery->delivery_status, ['Approved', 'Ready For Dispatch'])) {
-            throw new \Exception("Delivery must be Approved or Ready For Dispatch before dispatching.");
+        if (! in_array($delivery->delivery_status, ['Approved', 'Ready For Dispatch'])) {
+            throw new \Exception('Delivery must be Approved or Ready For Dispatch before dispatching.');
         }
 
         return DB::transaction(function () use ($delivery, $data) {
             $delivery->delivery_status = 'Dispatched';
-            $delivery->dispatch_date = !empty($data['dispatch_date']) ? $data['dispatch_date'] : now();
-            
+            $delivery->dispatch_date = ! empty($data['dispatch_date']) ? $data['dispatch_date'] : now();
+
             if ($delivery->delivery_method === 'Courier') {
                 $delivery->courier_partner = $data['courier_partner'] ?? null;
                 $delivery->tracking_number = $data['tracking_number'] ?? null;
@@ -240,12 +239,12 @@ class DeliveryService
 
     public function updateTrackingStatus(BookingDelivery $delivery, string $status, ?string $remarks = null)
     {
-        if (!in_array($status, ['In Transit', 'Out For Delivery'])) {
+        if (! in_array($status, ['In Transit', 'Out For Delivery'])) {
             throw new \Exception("Unsupported tracking status: {$status}.");
         }
 
         if ($delivery->delivery_method !== 'Courier') {
-            throw new \Exception("Tracking status updates are only available for courier deliveries.");
+            throw new \Exception('Tracking status updates are only available for courier deliveries.');
         }
 
         return DB::transaction(function () use ($delivery, $status, $remarks) {
@@ -273,26 +272,26 @@ class DeliveryService
      */
     public function completeDelivery(BookingDelivery $delivery, array $data = [])
     {
-        if (!in_array($delivery->delivery_status, ['Approved', 'Ready For Dispatch', 'Dispatched', 'In Transit', 'Out For Delivery'])) {
+        if (! in_array($delivery->delivery_status, ['Approved', 'Ready For Dispatch', 'Dispatched', 'In Transit', 'Out For Delivery'])) {
             throw new \Exception("Delivery cannot be completed from current status: {$delivery->delivery_status}.");
         }
 
         return DB::transaction(function () use ($delivery, $data) {
             // Verify OTP for Pickup methods
             if (in_array($delivery->delivery_method, ['Office Pickup', 'Branch Pickup'])) {
-                if (!isset($data['otp'])) {
-                    throw new \Exception("OTP code is required to complete pickup verification.");
+                if (! isset($data['otp'])) {
+                    throw new \Exception('OTP code is required to complete pickup verification.');
                 }
 
                 if ($delivery->otp_verified_at) {
                     // Already verified
                 } else {
                     if (now()->gt($delivery->otp_expires_at)) {
-                        throw new \Exception("The OTP code has expired. Please regenerate OTP.");
+                        throw new \Exception('The OTP code has expired. Please regenerate OTP.');
                     }
 
                     if ($delivery->otp !== $data['otp']) {
-                        throw new \Exception("Invalid OTP code supplied.");
+                        throw new \Exception('Invalid OTP code supplied.');
                     }
 
                     $delivery->otp_verified_at = now();
@@ -337,7 +336,7 @@ class DeliveryService
     public function cancelDelivery(BookingDelivery $delivery, $remarks)
     {
         if (in_array($delivery->delivery_status, ['Delivered', 'Collected'])) {
-            throw new \Exception("Cannot cancel a completed delivery.");
+            throw new \Exception('Cannot cancel a completed delivery.');
         }
 
         return DB::transaction(function () use ($delivery, $remarks) {
@@ -357,7 +356,7 @@ class DeliveryService
      */
     public function regenerateOtp(BookingDelivery $delivery)
     {
-        if (!in_array($delivery->delivery_method, ['Office Pickup', 'Branch Pickup'])) {
+        if (! in_array($delivery->delivery_method, ['Office Pickup', 'Branch Pickup'])) {
             throw new \Exception("OTP is not supported for delivery method: {$delivery->delivery_method}.");
         }
 
@@ -379,20 +378,20 @@ class DeliveryService
     public function generateDeliveryNumber()
     {
         $year = now()->format('y'); // e.g. "26" for 2026
-        $prefix = "DEL" . $year;
+        $prefix = 'DEL'.$year;
 
-        $latest = BookingDelivery::withTrashed()->where('delivery_number', 'like', $prefix . '%')
+        $latest = BookingDelivery::withTrashed()->where('delivery_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . "0000001";
+        if (! $latest) {
+            return $prefix.'0000001';
         }
 
         $lastNumber = substr($latest->delivery_number, 5);
-        $nextNumber = str_pad((int)$lastNumber + 1, 7, '0', STR_PAD_LEFT);
+        $nextNumber = str_pad((int) $lastNumber + 1, 7, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 
     /**
@@ -403,16 +402,16 @@ class DeliveryService
         $booking = $delivery->booking;
         $customer = $delivery->customer;
         $product = $booking->product;
-        
+
         // Find GST Invoice related to booking/payments if it exists
-        $invoice = \App\Models\GstInvoice::where('booking_id', $booking->id)->first();
+        $invoice = GstInvoice::where('booking_id', $booking->id)->first();
 
         // Convert QR image of the booking certificate to base64
         $qrBase64 = '';
         if ($booking->certificate && $booking->certificate->qr_code && Storage::disk('public')->exists($booking->certificate->qr_code)) {
             $qrContent = Storage::disk('public')->get($booking->certificate->qr_code);
-            if (!empty($qrContent)) {
-                $qrBase64 = 'data:image/png;base64,' . base64_encode($qrContent);
+            if (! empty($qrContent)) {
+                $qrBase64 = 'data:image/png;base64,'.base64_encode($qrContent);
             }
         }
 
@@ -423,13 +422,13 @@ class DeliveryService
             'product' => $product,
             'invoice' => $invoice,
             'qrImageSrc' => $qrBase64,
-            'signatureImageSrc' => \App\Models\SystemSetting::getAuthorizedSignatureDataUri(),
+            'signatureImageSrc' => SystemSetting::getAuthorizedSignatureDataUri(),
             'generatedAt' => now()->format('d M Y, h:i A'),
-            'generatedBy' => auth()->user()->name ?? 'System'
+            'generatedBy' => auth()->user()->name ?? 'System',
         ];
 
         $pdf = Pdf::loadView('admin.deliveries.challan', $pdfData);
-        $pdfPath = 'deliveries/CHALLAN_' . $delivery->delivery_number . '.pdf';
+        $pdfPath = 'deliveries/CHALLAN_'.$delivery->delivery_number.'.pdf';
 
         Storage::disk('public')->put($pdfPath, $pdf->output());
 
@@ -443,13 +442,20 @@ class DeliveryService
     {
         $userAgent = Request::header('User-Agent');
         $browser = 'Unknown';
-        if (!empty($userAgent)) {
-            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) $browser = 'Internet Explorer';
-            elseif (strpos($userAgent, 'Firefox') !== false) $browser = 'Firefox';
-            elseif (strpos($userAgent, 'Chrome') !== false) $browser = 'Chrome';
-            elseif (strpos($userAgent, 'Safari') !== false) $browser = 'Safari';
-            elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) $browser = 'Opera';
-            elseif (strpos($userAgent, 'Edge') !== false) $browser = 'Edge';
+        if (! empty($userAgent)) {
+            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) {
+                $browser = 'Internet Explorer';
+            } elseif (strpos($userAgent, 'Firefox') !== false) {
+                $browser = 'Firefox';
+            } elseif (strpos($userAgent, 'Chrome') !== false) {
+                $browser = 'Chrome';
+            } elseif (strpos($userAgent, 'Safari') !== false) {
+                $browser = 'Safari';
+            } elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) {
+                $browser = 'Opera';
+            } elseif (strpos($userAgent, 'Edge') !== false) {
+                $browser = 'Edge';
+            }
         }
 
         ActivityLog::create([

@@ -2,14 +2,14 @@
 
 namespace App\Services;
 
-use App\Models\WebsiteEnquiry;
-use App\Models\ActivityLog;
-use App\Mail\WebsiteEnquiryReceivedMail;
 use App\Mail\WebsiteEnquiryAdminNotificationMail;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Log;
+use App\Mail\WebsiteEnquiryReceivedMail;
+use App\Models\ActivityLog;
+use App\Models\WebsiteEnquiry;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Request;
 
 class WebsiteEnquiryService
@@ -21,22 +21,22 @@ class WebsiteEnquiryService
     {
         $query = WebsiteEnquiry::with(['resolver'])->latest();
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $search = $filters['search'];
             $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', '%' . $search . '%')
-                  ->orWhere('email', 'like', '%' . $search . '%')
-                  ->orWhere('phone', 'like', '%' . $search . '%')
-                  ->orWhere('subject', 'like', '%' . $search . '%');
+                $q->where('name', 'like', '%'.$search.'%')
+                    ->orWhere('email', 'like', '%'.$search.'%')
+                    ->orWhere('phone', 'like', '%'.$search.'%')
+                    ->orWhere('subject', 'like', '%'.$search.'%');
             });
         }
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-            $query->whereBetween('created_at', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+        if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+            $query->whereBetween('created_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
         }
 
         return $query->paginate($perPage)->withQueryString();
@@ -67,14 +67,14 @@ class WebsiteEnquiryService
         try {
             Mail::to($enquiry->email)->queue(new WebsiteEnquiryReceivedMail($enquiry));
         } catch (\Exception $e) {
-            Log::error("Failed to queue customer enquiry confirmation mail: " . $e->getMessage());
+            Log::error('Failed to queue customer enquiry confirmation mail: '.$e->getMessage());
         }
 
         // Dispatch notification email to admin
         try {
             Mail::to('deshahid9626@gmail.com')->queue(new WebsiteEnquiryAdminNotificationMail($enquiry));
         } catch (\Exception $e) {
-            Log::error("Failed to queue admin enquiry notification mail: " . $e->getMessage());
+            Log::error('Failed to queue admin enquiry notification mail: '.$e->getMessage());
         }
 
         return $enquiry;
@@ -87,7 +87,7 @@ class WebsiteEnquiryService
     {
         $oldStatus = $enquiry->status;
         $enquiry->status = $status;
-        
+
         if ($remarks !== null) {
             $enquiry->admin_remark = $remarks;
         }
@@ -107,7 +107,7 @@ class WebsiteEnquiryService
             'website_enquiry',
             $enquiry->id,
             'status_updated',
-            "Website Enquiry Status updated from '{$oldStatus}' to '{$status}'." . ($remarks ? " Remarks: {$remarks}" : "")
+            "Website Enquiry Status updated from '{$oldStatus}' to '{$status}'.".($remarks ? " Remarks: {$remarks}" : '')
         );
     }
 
@@ -130,13 +130,20 @@ class WebsiteEnquiryService
     {
         $userAgent = Request::header('User-Agent');
         $browser = 'Unknown';
-        if (!empty($userAgent)) {
-            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) $browser = 'Internet Explorer';
-            elseif (strpos($userAgent, 'Firefox') !== false) $browser = 'Firefox';
-            elseif (strpos($userAgent, 'Chrome') !== false) $browser = 'Chrome';
-            elseif (strpos($userAgent, 'Safari') !== false) $browser = 'Safari';
-            elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) $browser = 'Opera';
-            elseif (strpos($userAgent, 'Edge') !== false) $browser = 'Edge';
+        if (! empty($userAgent)) {
+            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) {
+                $browser = 'Internet Explorer';
+            } elseif (strpos($userAgent, 'Firefox') !== false) {
+                $browser = 'Firefox';
+            } elseif (strpos($userAgent, 'Chrome') !== false) {
+                $browser = 'Chrome';
+            } elseif (strpos($userAgent, 'Safari') !== false) {
+                $browser = 'Safari';
+            } elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) {
+                $browser = 'Opera';
+            } elseif (strpos($userAgent, 'Edge') !== false) {
+                $browser = 'Edge';
+            }
         }
 
         ActivityLog::create([

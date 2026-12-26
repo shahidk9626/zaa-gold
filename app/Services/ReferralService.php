@@ -2,10 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\GoldBooking;
 use App\Models\Referral;
 use App\Models\User;
-use App\Models\GoldBooking;
-use Illuminate\Support\Facades\DB;
 
 class ReferralService
 {
@@ -16,33 +15,33 @@ class ReferralService
     {
         $query = Referral::with(['referrer', 'referred', 'booking'])->latest();
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $search = $filters['search'];
             $query->where(function ($q) use ($search) {
-                $q->where('referral_code', 'like', '%' . $search . '%')
-                  ->orWhereHas('referrer', function ($qr) use ($search) {
-                      $qr->where('name', 'like', '%' . $search . '%')
-                        ->orWhere('email', 'like', '%' . $search . '%')
-                        ->orWhere('phone', 'like', '%' . $search . '%');
-                  })
-                  ->orWhereHas('referred', function ($qrd) use ($search) {
-                      $qrd->where('name', 'like', '%' . $search . '%')
-                        ->orWhere('email', 'like', '%' . $search . '%')
-                        ->orWhere('phone', 'like', '%' . $search . '%');
-                  });
+                $q->where('referral_code', 'like', '%'.$search.'%')
+                    ->orWhereHas('referrer', function ($qr) use ($search) {
+                        $qr->where('name', 'like', '%'.$search.'%')
+                            ->orWhere('email', 'like', '%'.$search.'%')
+                            ->orWhere('phone', 'like', '%'.$search.'%');
+                    })
+                    ->orWhereHas('referred', function ($qrd) use ($search) {
+                        $qrd->where('name', 'like', '%'.$search.'%')
+                            ->orWhere('email', 'like', '%'.$search.'%')
+                            ->orWhere('phone', 'like', '%'.$search.'%');
+                    });
             });
         }
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('reward_status', $filters['status']);
         }
 
-        if (!empty($filters['reward_type'])) {
+        if (! empty($filters['reward_type'])) {
             $query->where('reward_type', $filters['reward_type']);
         }
 
-        if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-            $query->whereBetween('created_at', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+        if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+            $query->whereBetween('created_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
         }
 
         return $query->paginate($perPage)->withQueryString();
@@ -71,6 +70,7 @@ class ReferralService
     public function updateReferral(Referral $referral, array $data)
     {
         $referral->update($data);
+
         return $referral;
     }
 
@@ -79,7 +79,7 @@ class ReferralService
      */
     public function getCustomers()
     {
-        return User::whereHas('role', function($q) {
+        return User::whereHas('role', function ($q) {
             $q->where('slug', 'customer');
         })->where('status', 'active')->orderBy('name')->get();
     }

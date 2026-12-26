@@ -77,38 +77,63 @@ class UserRegistrationEmailTest extends TestCase
     }
 
     /**
-     * Test Public Customer Registration sends WelcomeCustomerMail.
+     * Public customer registration now verifies the mobile via MSG91 SMS OTP
+     * and then sends WelcomeCustomerMail (no signup email OTP).
      */
     public function test_public_customer_registration_sends_welcome_email(): void
     {
         Mail::fake();
 
-        $registerData = [
-            'name' => 'Jane Public',
-            'email' => 'janepublic@example.com',
-            'phone' => '1234567890',
-            'password' => 'SecurePassword123!',
-            'password_confirmation' => 'SecurePassword123!',
-        ];
+        config([
+            'services.msg91.auth_key' => 'test-key',
+            'services.msg91.flow_id' => 'test-flow',
+            'services.msg91.otp_var' => 'OTP',
+        ]);
 
-        $response = $this->post('/register', $registerData);
+        $capturedOtp = null;
+        \Illuminate\Support\Facades\Http::fake(function ($request) use (&$capturedOtp) {
+            $data = $request->data();
+            $capturedOtp = $data['OTP'] ?? null;
 
-        $response->assertRedirect(route('customer.verify-email-view'));
-
-        $rawOtp = null;
-        Mail::assertQueued(\App\Mail\CustomerOtpMail::class, function ($mail) use (&$rawOtp) {
-            $rawOtp = $mail->otp;
-            return $mail->hasTo('janepublic@example.com');
+            return \Illuminate\Support\Facades\Http::response(['type' => 'success'], 200);
         });
 
-        $this->assertNotNull($rawOtp);
+        $phone = '9988112233';
 
-        // Verify OTP to complete registration and trigger welcome mail
-        $response = $this->post(route('customer.verify-email'), [
-            'otp' => $rawOtp,
+        // Step 1: send OTP
+        $this->postJson(route('register.send-otp'), [
+            'name' => 'Jane Public',
+            'email' => 'janepublic@example.com',
+            'phone' => $phone,
+            'password' => 'SecurePassword123!',
+            'password_confirmation' => 'SecurePassword123!',
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $this->assertNotNull($capturedOtp);
+
+        // No signup email OTP was created.
+        $this->assertDatabaseMissing('email_otps', ['email' => 'janepublic@example.com']);
+
+        // Step 2: verify OTP
+        $this->postJson(route('register.verify-otp'), [
+            'phone' => $phone,
+            'otp' => $capturedOtp,
+        ])->assertOk()->assertJson(['success' => true]);
+
+        // Step 3: complete registration
+        $response = $this->post('/register', [
+            'name' => 'Jane Public',
+            'email' => 'janepublic@example.com',
+            'phone' => $phone,
+            'password' => 'SecurePassword123!',
+            'password_confirmation' => 'SecurePassword123!',
         ]);
 
         $response->assertRedirect(route('customer.dashboard'));
+
+        $this->assertDatabaseHas('users', ['email' => 'janepublic@example.com']);
+        $user = User::where('email', 'janepublic@example.com')->first();
+        $this->assertNotNull($user->mobile_verified_at);
 
         Mail::assertQueued(WelcomeCustomerMail::class, function ($mail) {
             return $mail->hasTo('janepublic@example.com');

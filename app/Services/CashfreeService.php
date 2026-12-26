@@ -16,7 +16,7 @@ class CashfreeService
         if (app()->environment('testing')) {
             return [
                 'order_id' => $transaction->gateway_order_id,
-                'payment_session_id' => 'test_session_' . $transaction->gateway_order_id,
+                'payment_session_id' => 'test_session_'.$transaction->gateway_order_id,
                 'order_status' => 'ACTIVE',
             ];
         }
@@ -61,7 +61,7 @@ class CashfreeService
     {
         if (app()->environment('testing')) {
             return [[
-                'cf_payment_id' => 'test_payment_' . $gatewayOrderId,
+                'cf_payment_id' => 'test_payment_'.$gatewayOrderId,
                 'payment_status' => 'SUCCESS',
                 'bank_reference' => 'TESTBANKREF',
             ]];
@@ -101,11 +101,11 @@ class CashfreeService
         $signature = $request->header('x-webhook-signature') ?: $request->header('x-cf-signature');
         $timestamp = $request->header('x-webhook-timestamp') ?: $request->header('x-cf-timestamp');
 
-        if (!$secret || !$signature || !$timestamp) {
+        if (! $secret || ! $signature || ! $timestamp) {
             return false;
         }
 
-        $expected = base64_encode(hash_hmac('sha256', $timestamp . $request->getContent(), $secret, true));
+        $expected = base64_encode(hash_hmac('sha256', $timestamp.$request->getContent(), $secret, true));
 
         return hash_equals($expected, $signature);
     }
@@ -148,12 +148,12 @@ class CashfreeService
             $path = substr($path, 3);
         }
 
-        return $baseUrl . $path;
+        return $baseUrl.$path;
     }
 
     protected function ensureConfigured(): void
     {
-        if (!config('services.cashfree.app_id') || !config('services.cashfree.secret_key')) {
+        if (! config('services.cashfree.app_id') || ! config('services.cashfree.secret_key')) {
             throw new RuntimeException('Cashfree credentials are not configured.');
         }
     }

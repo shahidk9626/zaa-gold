@@ -10,14 +10,11 @@ use App\Models\GoldBooking;
 use App\Models\GoldPrice;
 use App\Models\GoldPriceHistory;
 use App\Models\GstInvoice;
-use App\Models\User;
 use Illuminate\Support\Collection;
 
 class CustomerService
 {
-    public function __construct(protected FinancialCalculationService $financialService)
-    {
-    }
+    public function __construct(protected FinancialCalculationService $financialService) {}
 
     public function getCustomerBookings(int $customerId, array $statuses = []): Collection
     {
@@ -25,7 +22,7 @@ class CustomerService
             ->where('customer_id', $customerId)
             ->latest('booking_date');
 
-        if (!empty($statuses)) {
+        if (! empty($statuses)) {
             $query->whereIn('status', $statuses);
         }
 
@@ -220,7 +217,7 @@ class CustomerService
     {
         $latest = $this->getLatestGoldPrice();
 
-        if (!$latest) {
+        if (! $latest) {
             return [
                 'price' => null,
                 'trend_22k' => 'neutral',

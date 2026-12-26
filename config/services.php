@@ -35,6 +35,20 @@ return [
         ],
     ],
 
+    'msg91' => [
+        'auth_key' => env('MSG91_AUTH_KEY'),
+        'base_url' => env('MSG91_BASE_URL', 'https://control.msg91.com'),
+        // MSG91 OTP API template id (named MSG91_FLOW_ID for backward compat).
+        'flow_id' => env('MSG91_FLOW_ID'),
+        'sender_id' => env('MSG91_SENDER_ID', 'AURONG'),
+        'country_code' => env('MSG91_COUNTRY_CODE', '91'),
+        // Template variable name that carries the OTP value in the JSON body.
+        // Must match the variable configured in the MSG91 OTP template (e.g. OTP).
+        'otp_var' => env('MSG91_OTP_VAR', 'OTP'),
+        // HTTP timeout (seconds) for MSG91 API calls.
+        'timeout' => (int) env('MSG91_TIMEOUT', 10),
+    ],
+
     'cashfree' => [
         'app_id' => env('CASHFREE_APP_ID'),
         'secret_key' => env('CASHFREE_SECRET_KEY'),

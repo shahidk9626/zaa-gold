@@ -2,29 +2,27 @@
 
 namespace App\Services;
 
-use App\Models\User;
-use App\Models\GoldBooking;
-use App\Models\BookingPayment;
-use App\Models\BookingEmiSchedule;
 use App\Models\BookingDelivery;
+use App\Models\BookingEmiSchedule;
+use App\Models\BookingPayment;
+use App\Models\CancellationRequest;
+use App\Models\FranchiseEnquiry;
+use App\Models\GoldBooking;
+use App\Models\GstInvoice;
 use App\Models\Product;
 use App\Models\Referral;
-use App\Models\SellOldGoldEnquiry;
-use App\Models\FranchiseEnquiry;
 use App\Models\Role;
-use App\Models\CancellationRequest;
-use App\Models\GstInvoice;
-use App\Services\EmiCalculationService;
-use Illuminate\Support\Facades\DB;
+use App\Models\SellOldGoldEnquiry;
+use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class ReportService
 {
     public function __construct(
         protected FinancialCalculationService $financialService,
         protected EmiCalculationService $emiService
-    ) {
-    }
+    ) {}
 
     /**
      * Fetch all dashboard stats/cards
@@ -86,10 +84,10 @@ class ReportService
         // Overdue EMI
         $overdueEmi = BookingEmiSchedule::where(function ($q) use ($today) {
             $q->where('status', 'Overdue')
-              ->orWhere(function ($sq) use ($today) {
-                  $sq->where('status', 'Pending')
-                     ->where('due_date', '<', $today);
-              });
+                ->orWhere(function ($sq) use ($today) {
+                    $sq->where('status', 'Pending')
+                        ->where('due_date', '<', $today);
+                });
         })->count();
 
         // Active Customers
@@ -110,7 +108,7 @@ class ReportService
             'courier_deliveries' => $courierDeliveries,
             'delivered_deliveries' => $deliveredDeliveries,
             'in_transit_deliveries' => $inTransitDeliveries,
-            'average_delivery_hours' => round((float)($averageDeliveryHours ?? 0), 1),
+            'average_delivery_hours' => round((float) ($averageDeliveryHours ?? 0), 1),
             'gold_sold' => $goldSold,
             'pending_emi' => $pendingEmi,
             'overdue_emi' => $overdueEmi,
@@ -182,8 +180,8 @@ class ReportService
         $startDate = $filters['start_date'] ?? Carbon::now('Asia/Kolkata')->startOfMonth()->toDateString();
         $endDate = $filters['end_date'] ?? Carbon::now('Asia/Kolkata')->toDateString();
 
-        $startDateTime = $startDate . ' 00:00:00';
-        $endDateTime = $endDate . ' 23:59:59';
+        $startDateTime = $startDate.' 00:00:00';
+        $endDateTime = $endDate.' 23:59:59';
 
         // 1. Bookings in date range
         $bookings = GoldBooking::whereNotIn('status', ['Cancelled', 'Refund Initiated', 'Refunded'])
@@ -231,10 +229,10 @@ class ReportService
         $totalRefunds = (float) CancellationRequest::whereIn('status', ['Approved', 'Refund Initiated', 'Refund Completed'])
             ->where(function ($q) use ($startDate, $endDate) {
                 $q->whereBetween('refund_date', [$startDate, $endDate])
-                  ->orWhere(function ($sq) use ($startDate, $endDate) {
-                      $sq->whereNull('refund_date')
-                         ->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
-                  });
+                    ->orWhere(function ($sq) use ($startDate, $endDate) {
+                        $sq->whereNull('refund_date')
+                            ->whereBetween('created_at', [$startDate.' 00:00:00', $endDate.' 23:59:59']);
+                    });
             })
             ->sum('refund_amount');
 
@@ -264,13 +262,13 @@ class ReportService
      */
     public function applyFilters($query, array $filters, $tablePrefix = '')
     {
-        $dateColumn = !empty($tablePrefix) ? $tablePrefix . '.created_at' : 'created_at';
-        if (isset($filters['start_date']) && isset($filters['end_date']) && !empty($filters['start_date']) && !empty($filters['end_date'])) {
-            $query->whereBetween($dateColumn, [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+        $dateColumn = ! empty($tablePrefix) ? $tablePrefix.'.created_at' : 'created_at';
+        if (isset($filters['start_date']) && isset($filters['end_date']) && ! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+            $query->whereBetween($dateColumn, [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
         }
 
-        if (!empty($filters['customer_id'])) {
-            $custColumn = !empty($tablePrefix) ? $tablePrefix . '.customer_id' : 'customer_id';
+        if (! empty($filters['customer_id'])) {
+            $custColumn = ! empty($tablePrefix) ? $tablePrefix.'.customer_id' : 'customer_id';
             // In User model, it is ID
             if ($tablePrefix === 'users') {
                 $query->where('id', $filters['customer_id']);
@@ -279,13 +277,13 @@ class ReportService
             }
         }
 
-        if (!empty($filters['product_id'])) {
-            $prodColumn = !empty($tablePrefix) ? $tablePrefix . '.product_id' : 'product_id';
+        if (! empty($filters['product_id'])) {
+            $prodColumn = ! empty($tablePrefix) ? $tablePrefix.'.product_id' : 'product_id';
             $query->where($prodColumn, $filters['product_id']);
         }
 
-        if (!empty($filters['status'])) {
-            $statusColumn = !empty($tablePrefix) ? $tablePrefix . '.status' : 'status';
+        if (! empty($filters['status'])) {
+            $statusColumn = ! empty($tablePrefix) ? $tablePrefix.'.status' : 'status';
             if ($tablePrefix === 'booking_deliveries') {
                 $query->where('delivery_status', $filters['status']);
             } else {
@@ -293,13 +291,13 @@ class ReportService
             }
         }
 
-        if (!empty($filters['booking_id'])) {
-            $bookingColumn = !empty($tablePrefix) ? $tablePrefix . '.booking_id' : 'booking_id';
+        if (! empty($filters['booking_id'])) {
+            $bookingColumn = ! empty($tablePrefix) ? $tablePrefix.'.booking_id' : 'booking_id';
             $query->where($bookingColumn, $filters['booking_id']);
         }
 
-        if (!empty($filters['payment_mode'])) {
-            $modeColumn = !empty($tablePrefix) ? $tablePrefix . '.payment_mode' : 'payment_mode';
+        if (! empty($filters['payment_mode'])) {
+            $modeColumn = ! empty($tablePrefix) ? $tablePrefix.'.payment_mode' : 'payment_mode';
             $query->where($modeColumn, $filters['payment_mode']);
         }
 
@@ -319,17 +317,19 @@ class ReportService
                 $query = GoldBooking::with(['customer', 'product', 'emiPlan']);
                 $this->applyFilters($query, $filters, 'gold_bookings');
                 // Customize date range filter to booking_date
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('booking_date', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('booking_date', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
+
                 return $query;
 
             case 'payment':
                 $query = BookingPayment::with(['customer', 'booking.product']);
                 $this->applyFilters($query, $filters, 'booking_payments');
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('payment_date', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('payment_date', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
+
                 return $query;
 
             case 'customer':
@@ -337,29 +337,33 @@ class ReportService
                 $customerRoleId = $customerRole ? $customerRole->id : 0;
                 $query = User::with(['customerDetail'])->where('role_id', $customerRoleId);
                 $this->applyFilters($query, $filters, 'users');
+
                 return $query;
 
             case 'product':
                 $query = Product::query();
-                if (!empty($filters['status'])) {
+                if (! empty($filters['status'])) {
                     $query->where('status', $filters['status']);
                 }
+
                 return $query;
 
             case 'delivery':
                 $query = BookingDelivery::with(['customer', 'booking.product']);
                 $this->applyFilters($query, $filters, 'booking_deliveries');
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('request_date', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('request_date', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
+
                 return $query;
 
             case 'emi':
                 $query = BookingEmiSchedule::with(['booking.customer', 'booking.product']);
                 $this->applyFilters($query, $filters, 'booking_emi_schedules');
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
                     $query->whereBetween('due_date', [$filters['start_date'], $filters['end_date']]);
                 }
+
                 return $query;
 
             case 'outstanding':
@@ -367,59 +371,64 @@ class ReportService
                 $query = GoldBooking::with(['customer', 'product'])
                     ->whereNotIn('status', ['Cancelled', 'Refund Initiated', 'Refunded']);
                 $this->applyFilters($query, $filters, 'gold_bookings');
+
                 return $query;
 
             case 'cancellation':
                 $query = CancellationRequest::with(['customer', 'booking.emiPlan']);
-                if (!empty($filters['status'])) {
+                if (! empty($filters['status'])) {
                     $query->where('status', $filters['status']);
                 }
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('created_at', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('created_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
+
                 return $query;
 
             case 'referral':
                 $query = Referral::with(['referrer', 'referred', 'booking']);
-                if (!empty($filters['status'])) {
+                if (! empty($filters['status'])) {
                     $query->where('reward_status', $filters['status']);
                 }
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('created_at', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('created_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
+
                 return $query;
 
             case 'sell_old_gold':
                 $query = SellOldGoldEnquiry::with('assignedStaff');
-                if (!empty($filters['status'])) {
+                if (! empty($filters['status'])) {
                     $query->where('status', $filters['status']);
                 }
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('created_at', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('created_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
+
                 return $query;
 
             case 'franchise':
                 $query = FranchiseEnquiry::with('assignedStaff');
-                if (!empty($filters['status'])) {
+                if (! empty($filters['status'])) {
                     $query->where('status', $filters['status']);
                 }
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('created_at', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('created_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
+
                 return $query;
 
             case 'purchase_limit':
                 $customerRole = Role::where('slug', 'customer')->first();
                 $customerRoleId = $customerRole ? $customerRole->id : 0;
-                
-                $bookingService = app(\App\Services\BookingService::class);
+
+                $bookingService = app(BookingService::class);
                 $selectedYear = isset($filters['financial_year']) ? (int) $filters['financial_year'] : null;
                 $date = null;
                 if ($selectedYear) {
-                    $date = \Carbon\Carbon::create($selectedYear, 4, 1);
+                    $date = Carbon::create($selectedYear, 4, 1);
                 }
-                list($start, $end) = $bookingService->getFinancialYearDates($date);
+                [$start, $end] = $bookingService->getFinancialYearDates($date);
 
                 $query = User::where('role_id', $customerRoleId)
                     ->select('users.*')
@@ -431,84 +440,89 @@ class ReportService
                             ->selectRaw('COALESCE(SUM(gold_bookings.gold_weight), 0)');
                     }, 'purchased_weight');
 
-                if (!empty($filters['customer_id'])) {
+                if (! empty($filters['customer_id'])) {
                     $query->where('users.id', $filters['customer_id']);
                 }
+
                 return $query;
 
             case 'charge_breakdown':
                 $query = GoldBooking::with(['customer', 'product', 'emiPlan']);
                 $this->applyFilters($query, $filters, 'gold_bookings');
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('booking_date', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('booking_date', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
+
                 return $query;
 
             case 'service_charge':
                 $query = GoldBooking::with(['customer', 'product', 'emiPlan']);
                 $this->applyFilters($query, $filters, 'gold_bookings');
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('booking_date', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('booking_date', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
+
                 return $query;
 
             case 'gst_report':
                 $query = GstInvoice::with(['booking.product', 'customer']);
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('invoice_date', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('invoice_date', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
-                if (!empty($filters['customer_id'])) {
+                if (! empty($filters['customer_id'])) {
                     $query->where('customer_id', $filters['customer_id']);
                 }
-                if (!empty($filters['booking_id'])) {
+                if (! empty($filters['booking_id'])) {
                     $query->where('booking_id', $filters['booking_id']);
                 }
+
                 return $query;
 
             case 'payment_collection':
                 $query = BookingPayment::with(['booking.product', 'customer', 'emiSchedule'])
                     ->leftJoin('payment_transactions', function ($join) {
                         $join->on('booking_payments.transaction_reference', '=', 'payment_transactions.gateway_payment_id')
-                             ->orOn('booking_payments.transaction_reference', '=', 'payment_transactions.gateway_order_id');
+                            ->orOn('booking_payments.transaction_reference', '=', 'payment_transactions.gateway_order_id');
                     })
                     ->select('booking_payments.*', 'payment_transactions.gateway as gateway_name', 'payment_transactions.gateway_payment_id as gateway_txn_id', 'payment_transactions.payment_type as pt_type');
 
-                if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-                    $query->whereBetween('booking_payments.payment_date', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+                if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+                    $query->whereBetween('booking_payments.payment_date', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
                 }
-                if (!empty($filters['customer_id'])) {
+                if (! empty($filters['customer_id'])) {
                     $query->where('booking_payments.customer_id', $filters['customer_id']);
                 }
-                if (!empty($filters['booking_id'])) {
+                if (! empty($filters['booking_id'])) {
                     $query->where('booking_payments.booking_id', $filters['booking_id']);
                 }
-                if (!empty($filters['payment_mode'])) {
+                if (! empty($filters['payment_mode'])) {
                     $query->where('booking_payments.payment_mode', $filters['payment_mode']);
                 }
-                if (!empty($filters['status'])) {
+                if (! empty($filters['status'])) {
                     $query->where('booking_payments.status', $filters['status']);
                 }
-                
+
                 // Add filter for payment type if passed
-                if (!empty($filters['payment_type'])) {
+                if (! empty($filters['payment_type'])) {
                     if ($filters['payment_type'] === 'Initial EMAP') {
                         $query->whereNotNull('booking_payments.emi_schedule_id')
-                              ->whereHas('emiSchedule', function($q) {
-                                  $q->where('installment_number', 1);
-                              });
+                            ->whereHas('emiSchedule', function ($q) {
+                                $q->where('installment_number', 1);
+                            });
                     } elseif ($filters['payment_type'] === 'EMI') {
                         $query->whereNotNull('booking_payments.emi_schedule_id')
-                              ->whereHas('emiSchedule', function($q) {
-                                  $q->where('installment_number', '>', 1);
-                              });
+                            ->whereHas('emiSchedule', function ($q) {
+                                $q->where('installment_number', '>', 1);
+                            });
                     } elseif ($filters['payment_type'] === 'Product Purchase') {
                         $query->whereNull('booking_payments.emi_schedule_id');
                     }
                 }
+
                 return $query;
 
             default:
-                throw new \Exception("Invalid report type: " . $reportType);
+                throw new \Exception('Invalid report type: '.$reportType);
         }
     }
 }

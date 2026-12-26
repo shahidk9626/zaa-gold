@@ -12,9 +12,7 @@ use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
 {
-    public function __construct(protected AuditTrailService $auditTrailService)
-    {
-    }
+    public function __construct(protected AuditTrailService $auditTrailService) {}
 
     /**
      * Display the login view.
@@ -33,7 +31,11 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
 
-        if ($user && $user->isCustomer() && !$user->email_verified_at) {
+        // Signup verification is now done via mobile SMS OTP. A customer is
+        // considered verified if their mobile is verified (new flow) or their
+        // email was verified historically (legacy accounts). Only block when
+        // neither has been verified.
+        if ($user && $user->isCustomer() && ! $user->mobile_verified_at && ! $user->email_verified_at) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -41,7 +43,7 @@ class AuthenticatedSessionController extends Controller
             session(['verify_email' => $user->email]);
 
             return redirect()->route('customer.verify-email-view')
-                ->with('error', 'Please verify your email before logging in.');
+                ->with('error', 'Please verify your account before logging in.');
         }
 
         $request->session()->regenerate();

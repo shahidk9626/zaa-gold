@@ -7,11 +7,12 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, \App\Traits\LogsActivity;
+    use \App\Traits\LogsActivity, HasFactory, Notifiable;
 
     protected $fillable = [
         'name',
@@ -26,6 +27,7 @@ class User extends Authenticatable
         'profile_image',
         'verification_status',
         'referral_code',
+        'mobile_verified_at',
     ];
 
     /**
@@ -47,45 +49,54 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'mobile_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * Whether the user has verified their mobile number via SMS OTP.
+     */
+    public function hasVerifiedMobile(): bool
+    {
+        return ! is_null($this->mobile_verified_at);
     }
 
     protected static function boot()
     {
         parent::boot();
-        
+
         static::creating(function ($user) {
             if (empty($user->referral_code)) {
                 $prefix = 'CUS';
                 if ($user->role_id) {
-                    $role = \App\Models\Role::find($user->role_id);
+                    $role = Role::find($user->role_id);
                     if ($role && in_array($role->slug, ['super-admin', 'admin', 'staff'], true)) {
                         $prefix = 'STF';
                     }
                 }
-                
+
                 $cleanName = preg_replace('/[^A-Za-z]/', '', $user->name);
                 preg_match_all('/[BCDFGHJKLMNPQRSTVWXYZbcdfghjklmnpqrstvwxyz]/', $cleanName, $matches);
                 $consonants = implode('', $matches[0]);
-                
+
                 $letters = '';
                 if (strlen($consonants) >= 2) {
                     $letters = substr($consonants, 0, 2);
                 } else {
                     $letters = substr($cleanName, 0, 2);
                 }
-                
+
                 if (strlen($letters) < 2) {
                     $letters = str_pad($letters, 2, 'X');
                 }
-                
+
                 $letters = strtoupper($letters);
-                
+
                 do {
-                    $code = $prefix . $letters . mt_rand(1000, 9999);
+                    $code = $prefix.$letters.mt_rand(1000, 9999);
                 } while (static::where('referral_code', $code)->exists());
-                
+
                 $user->referral_code = $code;
             }
         });
@@ -186,9 +197,10 @@ class User extends Authenticatable
 
     public function getProfileImageUrlAttribute(): string
     {
-        if ($this->profile_image && \Illuminate\Support\Facades\Storage::disk('public')->exists($this->profile_image)) {
+        if ($this->profile_image && Storage::disk('public')->exists($this->profile_image)) {
             return storage_url($this->profile_image);
         }
+
         return asset('assets/images/faces/face1.jpg');
     }
 }

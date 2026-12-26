@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\BookingEmiSchedule;
 use App\Models\BookingPayment;
 use App\Models\GoldBooking;
 use App\Models\PaymentTransaction;
@@ -11,9 +12,7 @@ use Illuminate\Support\Collection;
 
 class PaymentReportService
 {
-    public function __construct(protected FinancialCalculationService $financialService)
-    {
-    }
+    public function __construct(protected FinancialCalculationService $financialService) {}
 
     public function dashboardStats(): array
     {
@@ -80,7 +79,7 @@ class PaymentReportService
         return [
             'booking_payment' => (clone $transactions)->where('payment_type', 'booking')->latest()->first(),
             'emi_payments' => (clone $transactions)->where('payment_type', 'emi')->get(),
-            'pending_emi' => \App\Models\BookingEmiSchedule::where('booking_id', $booking->id)->whereIn('status', ['Pending', 'Overdue'])->count(),
+            'pending_emi' => BookingEmiSchedule::where('booking_id', $booking->id)->whereIn('status', ['Pending', 'Overdue'])->count(),
             'gateway_transactions' => (clone $transactions)->latest()->get(),
             'payment_links' => (clone $transactions)->whereNotNull('payment_url')->latest()->get(),
         ];
@@ -90,7 +89,7 @@ class PaymentReportService
     {
         return PaymentTransaction::with(['booking.customer', 'emiSchedule', 'generatedBy'])
             ->when($filters['search'] ?? null, function ($q, $search) {
-                $term = '%' . $search . '%';
+                $term = '%'.$search.'%';
                 $q->where(function ($inner) use ($term) {
                     $inner->where('transaction_number', 'like', $term)
                         ->orWhere('gateway_order_id', 'like', $term)

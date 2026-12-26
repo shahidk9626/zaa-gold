@@ -2,10 +2,11 @@
 
 namespace App\Services;
 
-use App\Models\Offer;
 use App\Models\EmiPlan;
-use App\Models\User;
+use App\Models\Offer;
 use App\Models\Product;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 
 class OfferEligibilityService
 {
@@ -22,9 +23,8 @@ class OfferEligibilityService
      * General offers (no customer assignments) are always included.
      * Customer-specific offers are included only when the given customer is assigned.
      *
-     * @param EmiPlan $plan
-     * @param User|null $customer  The authenticated customer; null returns only general offers
-     * @return \Illuminate\Database\Eloquent\Collection
+     * @param  User|null  $customer  The authenticated customer; null returns only general offers
+     * @return Collection
      */
     public function getEligibleOffersForPlan(EmiPlan $plan, ?User $customer = null)
     {
@@ -49,12 +49,6 @@ class OfferEligibilityService
 
     /**
      * Check if a specific offer is eligible for a plan and optionally for a customer.
-     *
-     * @param Offer $offer
-     * @param EmiPlan $plan
-     * @param User|null $customer
-     * @param Product|null $product
-     * @return bool
      */
     public function isOfferEligible(Offer $offer, EmiPlan $plan, ?User $customer = null, ?Product $product = null): bool
     {
@@ -74,14 +68,14 @@ class OfferEligibilityService
 
         // 2. Plan mapping check
         $isMapped = $offer->emiPlans()->where('emi_plans.id', $plan->id)->exists();
-        if (!$isMapped) {
+        if (! $isMapped) {
             return false;
         }
 
         // 3. Customer eligibility check
         $assignedCustomerIds = $offer->customers()->pluck('users.id');
         if ($assignedCustomerIds->isNotEmpty()) {
-            if ($customer === null || !$assignedCustomerIds->contains($customer->id)) {
+            if ($customer === null || ! $assignedCustomerIds->contains($customer->id)) {
                 return false;
             }
         }
@@ -92,25 +86,23 @@ class OfferEligibilityService
     /**
      * Validate offer rules for a booking/calculation, including customer eligibility.
      *
-     * @param Offer $offer
-     * @param EmiPlan $plan
-     * @param float $grandTotal
-     * @param User|null $customer
      * @return string|null Error message, or null if valid
      */
     public function validateOfferForBooking(Offer $offer, EmiPlan $plan, float $grandTotal, ?User $customer = null): ?string
     {
-        if (!$this->isOfferEligible($offer, $plan, $customer)) {
+        if (! $this->isOfferEligible($offer, $plan, $customer)) {
             // Check whether the failure was specifically due to customer restriction
             $assignedCustomerIds = $offer->customers()->pluck('users.id');
             if ($assignedCustomerIds->isNotEmpty()) {
                 return 'This offer is not available for your account.';
             }
+
             return 'The selected offer is not active or not applicable to this EMI Plan.';
         }
 
         try {
             $strategy = $this->calculationService->getStrategy($offer->offer_type);
+
             return $strategy->validate($offer, $plan, $grandTotal);
         } catch (\Exception $e) {
             return $e->getMessage();

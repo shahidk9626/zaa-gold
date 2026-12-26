@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Offer;
 use App\Models\GoldBooking;
+use App\Models\Offer;
 use Illuminate\Support\Facades\DB;
 
 class OfferService
@@ -20,7 +20,7 @@ class OfferService
 
             $offer = Offer::create($data);
 
-            if (!empty($plans)) {
+            if (! empty($plans)) {
                 $offer->emiPlans()->sync($plans);
             }
 
@@ -85,12 +85,12 @@ class OfferService
     public function autoExpireOffers(): int
     {
         $now = now();
-        
+
         $expiredCount = Offer::where('status', 'Active')
             ->whereNotNull('end_date')
             ->where('end_date', '<', $now)
             ->update(['status' => 'Expired']);
-            
+
         return $expiredCount;
     }
 
@@ -126,11 +126,11 @@ class OfferService
                     ->selectRaw('COALESCE(SUM(gold_bookings.grand_total), 0)');
             }, 'revenue_impact');
 
-        if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-            $query->whereBetween('offers.created_at', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+        if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+            $query->whereBetween('offers.created_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
         }
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('offers.status', $filters['status']);
         }
 

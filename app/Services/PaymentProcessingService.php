@@ -3,9 +3,17 @@
 namespace App\Services;
 
 use App\Models\ActivityLog;
+use App\Models\BookingEmiSchedule;
+use App\Models\BookingPayment;
+use App\Models\CustomerReferral;
+use App\Models\DirectSaleOrder;
 use App\Models\GoldBooking;
+use App\Models\GstInvoice;
 use App\Models\PaymentTransaction;
+use App\Models\SystemSetting;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class PaymentProcessingService
 {
@@ -15,8 +23,7 @@ class PaymentProcessingService
         protected InvoiceService $invoiceService,
         protected DirectSaleOrderService $directSaleOrderService,
         protected DirectSaleInvoiceService $directSaleInvoiceService
-    ) {
-    }
+    ) {}
 
     public function confirmBookingPayment(PaymentTransaction $transaction, array $verification): PaymentTransaction
     {
@@ -43,8 +50,9 @@ class PaymentProcessingService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if (!$verification['success']) {
+            if (! $verification['success']) {
                 $this->markFailed($transaction, $verification);
+
                 return $transaction;
             }
 
@@ -75,15 +83,15 @@ class PaymentProcessingService
                 }
             }
 
-            if (!$booking->certificate()->exists()) {
+            if (! $booking->certificate()->exists()) {
                 $this->bookingService->generateCertificate($booking);
             }
 
-            if (!\App\Models\BookingEmiSchedule::where('booking_id', $booking->id)->exists()) {
+            if (! BookingEmiSchedule::where('booking_id', $booking->id)->exists()) {
                 $this->paymentService->generateScheduleForBooking($booking);
             }
 
-            if (!\App\Models\BookingPayment::where('booking_id', $booking->id)->where('status', 'Paid')->exists()) {
+            if (! BookingPayment::where('booking_id', $booking->id)->where('status', 'Paid')->exists()) {
                 $this->paymentService->processFirstEmiPayment($booking, [
                     'payment_mode' => 'Online Gateway',
                     'transaction_reference' => $transaction->gateway_payment_id ?: $transaction->gateway_order_id,
@@ -92,8 +100,8 @@ class PaymentProcessingService
                 ]);
             }
 
-            if (!\App\Models\GstInvoice::where('booking_id', $booking->id)->exists()) {
-                $receipt = \App\Models\BookingPayment::where('booking_id', $booking->id)
+            if (! GstInvoice::where('booking_id', $booking->id)->exists()) {
+                $receipt = BookingPayment::where('booking_id', $booking->id)
                     ->where('status', 'Paid')
                     ->latest('payment_date')
                     ->first();
@@ -122,7 +130,7 @@ class PaymentProcessingService
                 return $transaction;
             }
 
-            $schedule = \App\Models\BookingEmiSchedule::query()
+            $schedule = BookingEmiSchedule::query()
                 ->whereKey($transaction->emi_schedule_id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -138,8 +146,9 @@ class PaymentProcessingService
                 return $transaction->refresh();
             }
 
-            if (!$verification['success']) {
+            if (! $verification['success']) {
                 $this->markFailed($transaction, $verification);
+
                 return $transaction->refresh();
             }
 
@@ -158,12 +167,12 @@ class PaymentProcessingService
                 'updated_by_id' => auth()->id(),
             ]);
 
-            $receipt = \App\Models\BookingPayment::where('booking_id', $booking->id)
+            $receipt = BookingPayment::where('booking_id', $booking->id)
                 ->where('emi_schedule_id', $schedule->id)
                 ->where('status', 'Paid')
                 ->first();
 
-            if (!$receipt) {
+            if (! $receipt) {
                 $receipt = $this->paymentService->collectPayment($booking, $schedule, [
                     'payment_mode' => 'Online Gateway',
                     'transaction_reference' => $transaction->gateway_payment_id ?: $transaction->gateway_order_id,
@@ -172,7 +181,7 @@ class PaymentProcessingService
                 ]);
             }
 
-            if (!\App\Models\GstInvoice::where('payment_id', $receipt->id)->exists()) {
+            if (! GstInvoice::where('payment_id', $receipt->id)->exists()) {
                 $this->invoiceService->generateInvoice($receipt);
             }
 
@@ -196,7 +205,7 @@ class PaymentProcessingService
                 return $transaction;
             }
 
-            $order = \App\Models\DirectSaleOrder::query()
+            $order = DirectSaleOrder::query()
                 ->whereKey($transaction->direct_sale_order_id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -205,8 +214,9 @@ class PaymentProcessingService
                 return $transaction;
             }
 
-            if (!$verification['success']) {
+            if (! $verification['success']) {
                 $this->markFailed($transaction, $verification);
+
                 return $transaction->refresh();
             }
 
@@ -224,7 +234,7 @@ class PaymentProcessingService
 
             $directSalePayment = $this->directSaleOrderService->confirmOrder($order, $transaction);
 
-            if (!\App\Models\GstInvoice::where('direct_sale_order_id', $order->id)->exists()) {
+            if (! GstInvoice::where('direct_sale_order_id', $order->id)->exists()) {
                 $this->directSaleInvoiceService->generateInvoice($order, $directSalePayment);
             }
 
@@ -282,16 +292,16 @@ class PaymentProcessingService
     protected function processReferralOnBookingConfirmation(GoldBooking $booking): void
     {
         try {
-            $referrer = \App\Models\User::where('referral_code', $booking->referral_code)->first();
+            $referrer = User::where('referral_code', $booking->referral_code)->first();
             if ($referrer) {
                 // Double check to prevent duplicate referral records
-                $exists = \App\Models\CustomerReferral::where('customer_id', $booking->customer_id)->exists();
-                if (!$exists) {
-                    $rate = (float) \App\Models\SystemSetting::get('referral_cashback_rate', 500.00);
+                $exists = CustomerReferral::where('customer_id', $booking->customer_id)->exists();
+                if (! $exists) {
+                    $rate = (float) SystemSetting::get('referral_cashback_rate', 500.00);
                     $cashback = (float) $booking->gold_weight * $rate;
                     $isStaff = $referrer->isStaffOrAdmin();
 
-                    \App\Models\CustomerReferral::create([
+                    CustomerReferral::create([
                         'staff_id' => $isStaff ? $referrer->id : null,
                         'referrer_id' => $referrer->id,
                         'referrer_type' => $isStaff ? 'staff' : 'customer',
@@ -318,7 +328,7 @@ class PaymentProcessingService
                 }
             }
         } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error("Failed to process referral for booking {$booking->id}: " . $e->getMessage());
+            Log::error("Failed to process referral for booking {$booking->id}: ".$e->getMessage());
         }
     }
 }

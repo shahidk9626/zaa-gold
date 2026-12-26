@@ -10,9 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 class PaymentLinkService
 {
-    public function __construct(protected PaymentService $paymentService)
-    {
-    }
+    public function __construct(protected PaymentService $paymentService) {}
 
     public function generateLink(BookingEmiSchedule $schedule, User $generatedBy, int $expiryHours = 72): PaymentTransaction
     {
@@ -35,7 +33,7 @@ class PaymentLinkService
     public function regenerateLink(PaymentTransaction $transaction, User $generatedBy): PaymentTransaction
     {
         if ($transaction->payment_type === 'booking') {
-            return DB::transaction(function () use ($transaction, $generatedBy) {
+            return DB::transaction(function () use ($transaction) {
                 PaymentTransaction::where('booking_id', $transaction->booking_id)
                     ->where('payment_type', 'booking')
                     ->where('link_status', 'Pending')
@@ -73,7 +71,7 @@ class PaymentLinkService
 
     public function markOpened(PaymentTransaction $transaction): PaymentTransaction
     {
-        if (!$transaction->opened_at) {
+        if (! $transaction->opened_at) {
             $transaction->update(['opened_at' => now()]);
             $this->log('payment_link_opened', "Payment link opened for {$transaction->transaction_number}.", $transaction->booking_id, $transaction->customer_id);
         }

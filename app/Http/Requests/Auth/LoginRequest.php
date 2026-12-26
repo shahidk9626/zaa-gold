@@ -27,8 +27,11 @@ class LoginRequest extends FormRequest
      */
     public function rules(): array
     {
+        // The identifier field is kept named "email" for backward
+        // compatibility, but it may hold either an email address or a mobile
+        // number. Validation is therefore a plain string.
         return [
-            'email' => ['required', 'string', 'email'],
+            'email' => ['required', 'string'],
             'password' => ['required', 'string'],
         ];
     }
@@ -36,13 +39,18 @@ class LoginRequest extends FormRequest
     /**
      * Attempt to authenticate the request's credentials.
      *
+     * Accepts either an email address or a mobile number in the identifier
+     * field while preserving the existing password authentication.
+     *
      * @throws ValidationException
      */
     public function authenticate(): void
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        $credentials = $this->credentials();
+
+        if (! Auth::attempt($credentials, $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
@@ -51,6 +59,24 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+    }
+
+    /**
+     * Build the credentials array, choosing the identifier column based on
+     * whether the input looks like an email address or a mobile number.
+     *
+     * @return array<string, string>
+     */
+    protected function credentials(): array
+    {
+        $login = (string) $this->input('email');
+        $password = (string) $this->input('password');
+
+        if (filter_var($login, FILTER_VALIDATE_EMAIL)) {
+            return ['email' => $login, 'password' => $password];
+        }
+
+        return ['phone' => $login, 'password' => $password];
     }
 
     /**

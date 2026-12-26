@@ -10,6 +10,7 @@ use Illuminate\Support\Collection;
 class FinancialCalculationService
 {
     public const MONEY_SCALE = 2;
+
     public const OUTSTANDING_TOLERANCE = 0.50;
 
     public function roundMoney(float|int|string $amount): float

@@ -39,9 +39,7 @@ class BookingDeletionService
         'referrals' => Referral::class,
     ];
 
-    public function __construct(protected AuditTrailService $auditTrailService)
-    {
-    }
+    public function __construct(protected AuditTrailService $auditTrailService) {}
 
     /**
      * Soft-delete a booking and its booking-owned records in one transaction.

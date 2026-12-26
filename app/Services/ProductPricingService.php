@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Product;
 use App\Models\GoldPrice;
+use App\Models\Product;
 
 class ProductPricingService
 {
@@ -16,11 +16,11 @@ class ProductPricingService
             ->latest('effective_date')
             ->first();
 
-        if (!$latestPrice) {
+        if (! $latestPrice) {
             $latestPrice = GoldPrice::latest('effective_date')->first();
         }
 
-        if (!$latestPrice) {
+        if (! $latestPrice) {
             return 0.00;
         }
 

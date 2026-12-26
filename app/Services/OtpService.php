@@ -2,12 +2,13 @@
 
 namespace App\Services;
 
-use App\Models\User;
-use App\Models\EmailOtp;
 use App\Mail\CustomerOtpMail;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Log;
+use App\Models\ActivityLog;
+use App\Models\EmailOtp;
+use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class OtpService
 {
@@ -45,13 +46,13 @@ class OtpService
         try {
             Mail::to($user->email)->send(new CustomerOtpMail($user, $otp, $purpose));
         } catch (\Exception $e) {
-            Log::error("Failed to send OTP email to {$user->email} for purpose {$purpose}: " . $e->getMessage());
+            Log::error("Failed to send OTP email to {$user->email} for purpose {$purpose}: ".$e->getMessage());
             $mailSent = false;
         }
 
         return [
             'otp' => $otp,
-            'mail_sent' => $mailSent
+            'mail_sent' => $mailSent,
         ];
     }
 
@@ -67,22 +68,25 @@ class OtpService
             ->whereNull('verified_at')
             ->first();
 
-        if (!$emailOtp) {
-            $this->logOtpActivity('otp_verification_failed', $user, "Failed OTP verification: No active OTP record found");
+        if (! $emailOtp) {
+            $this->logOtpActivity('otp_verification_failed', $user, 'Failed OTP verification: No active OTP record found');
+
             return false;
         }
 
         // Check if expired
         if (Carbon::now()->timestamp > $emailOtp->expires_at->timestamp) {
             $emailOtp->delete();
-            $this->logOtpActivity('otp_verification_failed', $user, "Failed OTP verification: OTP expired");
+            $this->logOtpActivity('otp_verification_failed', $user, 'Failed OTP verification: OTP expired');
+
             return false;
         }
 
         // Check attempts throttle
         if ($emailOtp->attempts >= 5) {
             $emailOtp->delete();
-            $this->logOtpActivity('otp_verification_failed', $user, "Failed OTP verification: Maximum attempts exceeded");
+            $this->logOtpActivity('otp_verification_failed', $user, 'Failed OTP verification: Maximum attempts exceeded');
+
             return false;
         }
 
@@ -93,16 +97,17 @@ class OtpService
         if ($emailOtp->otp !== $hashedOtp) {
             if ($emailOtp->attempts >= 5) {
                 $emailOtp->delete();
-                $this->logOtpActivity('otp_verification_failed', $user, "Failed OTP verification: Maximum attempts exceeded (deleted)");
+                $this->logOtpActivity('otp_verification_failed', $user, 'Failed OTP verification: Maximum attempts exceeded (deleted)');
             } else {
                 $this->logOtpActivity('otp_verification_failed', $user, "Failed OTP verification: Incorrect OTP entered (Attempt: {$emailOtp->attempts})");
             }
+
             return false;
         }
 
         // Success! Mark verified
         $emailOtp->update([
-            'verified_at' => Carbon::now()
+            'verified_at' => Carbon::now(),
         ]);
 
         // Invalidate/delete OTP (Single use only, prevent replay)
@@ -130,7 +135,7 @@ class OtpService
             if ($secondsSinceLast < 60) {
                 return [
                     'status' => 'throttled',
-                    'seconds_remaining' => 60 - $secondsSinceLast
+                    'seconds_remaining' => 60 - $secondsSinceLast,
                 ];
             }
         }
@@ -142,7 +147,7 @@ class OtpService
 
         return [
             'status' => 'resent',
-            'mail_sent' => $result['mail_sent']
+            'mail_sent' => $result['mail_sent'],
         ];
     }
 
@@ -153,16 +158,23 @@ class OtpService
     {
         $userAgent = request()->header('User-Agent');
         $browser = 'Unknown';
-        if (!empty($userAgent)) {
-            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) $browser = 'Internet Explorer';
-            elseif (strpos($userAgent, 'Firefox') !== false) $browser = 'Firefox';
-            elseif (strpos($userAgent, 'Chrome') !== false) $browser = 'Chrome';
-            elseif (strpos($userAgent, 'Safari') !== false) $browser = 'Safari';
-            elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) $browser = 'Opera';
-            elseif (strpos($userAgent, 'Edge') !== false) $browser = 'Edge';
+        if (! empty($userAgent)) {
+            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) {
+                $browser = 'Internet Explorer';
+            } elseif (strpos($userAgent, 'Firefox') !== false) {
+                $browser = 'Firefox';
+            } elseif (strpos($userAgent, 'Chrome') !== false) {
+                $browser = 'Chrome';
+            } elseif (strpos($userAgent, 'Safari') !== false) {
+                $browser = 'Safari';
+            } elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) {
+                $browser = 'Opera';
+            } elseif (strpos($userAgent, 'Edge') !== false) {
+                $browser = 'Edge';
+            }
         }
 
-        \App\Models\ActivityLog::create([
+        ActivityLog::create([
             'module_name' => 'customer_otp',
             'record_id' => $user->id,
             'action_type' => $action,

@@ -44,7 +44,7 @@ class MaintenanceModeService
     public function isSuperAdmin(?User $user = null): bool
     {
         $user ??= Auth::user();
-        if (!$user) {
+        if (! $user) {
             return false;
         }
 
@@ -57,7 +57,7 @@ class MaintenanceModeService
     public function shouldBypassMaintenance(): bool
     {
         // If maintenance mode is not enabled, bypass.
-        if (!$this->isEnabled()) {
+        if (! $this->isEnabled()) {
             return true;
         }
 

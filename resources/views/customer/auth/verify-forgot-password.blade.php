@@ -1,7 +1,7 @@
 <x-guest-layout>
     <div class="mb-4 text-center">
         <h4 class="font-weight-bold text-white mb-2">Reset Password Verification</h4>
-        <p class="text-muted">Enter the OTP sent to <strong>{{ $email }}</strong> to reset your password</p>
+        <p class="text-muted">Enter the OTP sent to your mobile number <strong>{{ $maskedMobile }}</strong> to reset your password</p>
     </div>
 
     <!-- Alert / Messages -->

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ActivityLog;
 use App\Models\PaymentTransaction;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class PaymentTimelineService
 {
@@ -20,10 +21,10 @@ class PaymentTimelineService
         ])->filter(fn ($event) => $event['at']);
 
         $activity = ActivityLog::where(function ($q) use ($transaction) {
-            $q->where('description', 'like', '%' . $transaction->transaction_number . '%')
+            $q->where('description', 'like', '%'.$transaction->transaction_number.'%')
                 ->orWhere('record_id', $transaction->booking_id);
         })->latest()->get()->map(fn ($log) => [
-            'label' => \Illuminate\Support\Str::headline($log->action_type),
+            'label' => Str::headline($log->action_type),
             'at' => $log->created_at,
             'description' => $log->description,
         ]);

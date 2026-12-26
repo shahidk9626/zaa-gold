@@ -2,34 +2,38 @@
 
 namespace Tests\Feature;
 
-use Tests\TestCase;
-use App\Models\User;
-use App\Models\Role;
-use App\Models\EmailOtp;
 use App\Mail\CustomerOtpMail;
 use App\Mail\WelcomeCustomerMail;
+use App\Models\CustomerDetail;
+use App\Models\EmailOtp;
+use App\Models\Role;
+use App\Models\User;
 use App\Services\OtpService;
-use Illuminate\Support\Facades\Mail;
+use Carbon\Carbon;
+use Database\Seeders\AccessControlSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Carbon\Carbon;
+use Illuminate\Support\Str;
+use Tests\TestCase;
 
 class CustomerOtpTest extends TestCase
 {
     use RefreshDatabase;
 
     protected $admin;
+
     protected $staff;
+
     protected $customer;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(\Database\Seeders\AccessControlSeeder::class);
+        $this->seed(AccessControlSeeder::class);
 
         // Fetch seeded roles
         $superAdminRole = Role::where('slug', 'super-admin')->first();
@@ -52,48 +56,78 @@ class CustomerOtpTest extends TestCase
         $this->customer = User::create([
             'name' => 'Customer User',
             'email' => 'customer@zaagold.com',
+            'phone' => '9876500000',
             'password' => bcrypt('password'),
             'role_id' => $customerRole->id,
             'status' => 'inactive',
         ]);
-        
-        $slug = \Illuminate\Support\Str::slug($this->customer->name . '-' . \Illuminate\Support\Str::random(5));
-        \App\Models\CustomerDetail::create([
+
+        $slug = Str::slug($this->customer->name.'-'.Str::random(5));
+        CustomerDetail::create([
             'user_id' => $this->customer->id,
             'slug' => $slug,
         ]);
     }
 
     /**
-     * Test registration dispatches OTP and redirects to verify view.
+     * Configure MSG91 and fake a successful SMS send, capturing the raw OTP.
+     * Returns an object whose ->otp property holds the last captured OTP.
      */
-    public function test_customer_registration_sends_otp_and_redirects(): void
+    protected function fakeMsg91(): object
+    {
+        config([
+            'services.msg91.auth_key' => 'test-key',
+            'services.msg91.flow_id' => 'test-flow',
+            'services.msg91.otp_var' => 'OTP',
+        ]);
+
+        $capture = new class
+        {
+            public ?string $otp = null;
+        };
+
+        Http::fake(function ($request) use ($capture) {
+            $data = $request->data();
+            $capture->otp = $data['OTP'] ?? null;
+
+            return Http::response(['type' => 'success'], 200);
+        });
+
+        return $capture;
+    }
+
+    /**
+     * Signup verification now uses mobile SMS OTP (MSG91), not email OTP.
+     * Posting to /register without a verified mobile OTP must be rejected and
+     * must NOT create a user or send any email OTP.
+     */
+    public function test_customer_registration_requires_mobile_otp_and_sends_no_email_otp(): void
     {
         Mail::fake();
 
         $registerData = [
             'name' => 'New Customer',
             'email' => 'newcustomer@zaagold.com',
-            'phone' => '1234567890',
+            'phone' => '9123456780',
             'password' => 'SecurePassword123!',
             'password_confirmation' => 'SecurePassword123!',
         ];
 
-        $response = $this->post('/register', $registerData);
+        $response = $this->from('/register')->post('/register', $registerData);
 
-        $response->assertRedirect(route('customer.verify-email-view'));
-        $this->assertEquals('newcustomer@zaagold.com', session('verify_email'));
+        // Rejected because the mobile number was never verified.
+        $response->assertRedirect('/register');
+        $response->assertSessionHasErrors('phone');
 
-        // Verify OTP is generated in DB
-        $this->assertDatabaseHas('email_otps', [
+        // No account created.
+        $this->assertDatabaseMissing('users', ['email' => 'newcustomer@zaagold.com']);
+
+        // No email OTP generated and no OTP email queued for signup.
+        $this->assertDatabaseMissing('email_otps', [
             'email' => 'newcustomer@zaagold.com',
             'purpose' => 'registration',
         ]);
-
-        // Verify OTP email is queued
-        Mail::assertQueued(CustomerOtpMail::class, function ($mail) {
-            return $mail->hasTo('newcustomer@zaagold.com') && $mail->purpose === 'registration';
-        });
+        Mail::assertNotQueued(CustomerOtpMail::class);
     }
 
     /**
@@ -241,44 +275,54 @@ class CustomerOtpTest extends TestCase
     }
 
     /**
-     * Test Forgot Password OTP flow for Customer.
+     * Customer forgot-password now sends a mobile SMS OTP (MSG91), not email.
      */
-    public function test_customer_forgot_password_sends_otp(): void
+    public function test_customer_forgot_password_sends_mobile_otp(): void
     {
         Mail::fake();
+        $this->fakeMsg91();
 
         $response = $this->post('/forgot-password', [
-            'email' => 'customer@zaagold.com',
+            'email' => 'customer@zaagold.com', // identifier may be email or mobile
         ]);
 
         $response->assertRedirect(route('customer.verify-forgot-password-view'));
-        $this->assertEquals('customer@zaagold.com', session('reset_password_email'));
+        $this->assertEquals($this->customer->id, session('reset_password_user_id'));
+        $this->assertEquals('9876500000', session('reset_password_mobile'));
 
-        Mail::assertQueued(CustomerOtpMail::class, function ($mail) {
-            return $mail->hasTo('customer@zaagold.com') && $mail->purpose === 'forgot_password';
-        });
+        // OTP persisted for the mobile under the password_reset purpose.
+        $this->assertDatabaseHas('registration_otps', [
+            'mobile_number' => '9876500000',
+            'purpose' => 'password_reset',
+        ]);
+
+        // No signup/forgot email OTP sent.
+        Mail::assertNotQueued(CustomerOtpMail::class);
+        $this->assertDatabaseMissing('email_otps', ['purpose' => 'forgot_password']);
     }
 
     /**
-     * Test Forgot Password reset updates password successfully.
+     * Full mobile-OTP password reset flow updates the password.
      */
     public function test_customer_password_reset_flow_completed(): void
     {
-        $otpService = app(OtpService::class);
-        $result = $otpService->generateAndSendOtp($this->customer, 'forgot_password');
-        $rawOtp = $result['otp'];
+        $captured = $this->fakeMsg91();
 
-        session(['reset_password_email' => 'customer@zaagold.com']);
+        // Request OTP (sent to mobile).
+        $this->post('/forgot-password', ['email' => 'customer@zaagold.com'])
+            ->assertRedirect(route('customer.verify-forgot-password-view'));
 
-        // Verify OTP
+        $this->assertNotNull($captured->otp);
+
+        // Verify OTP.
         $response = $this->post(route('customer.verify-forgot-password'), [
-            'otp' => $rawOtp,
+            'otp' => $captured->otp,
         ]);
 
         $response->assertRedirect(route('customer.reset-password-view'));
         $this->assertTrue(session('reset_password_otp_verified'));
 
-        // Reset Password
+        // Reset Password.
         $response = $this->post(route('customer.reset-password'), [
             'password' => 'NewSecurePassword123!',
             'password_confirmation' => 'NewSecurePassword123!',
@@ -286,11 +330,17 @@ class CustomerOtpTest extends TestCase
 
         $response->assertRedirect(route('login'));
 
-        // Verify password hash updated
+        // Verify password hash updated.
         $this->customer->refresh();
         $this->assertTrue(Hash::check('NewSecurePassword123!', $this->customer->password));
 
-        // Verify activity logs created
+        // OTP consumed (single-use).
+        $this->assertDatabaseMissing('registration_otps', [
+            'mobile_number' => '9876500000',
+            'purpose' => 'password_reset',
+        ]);
+
+        // Verify activity logs created.
         $this->assertDatabaseHas('activity_logs', [
             'module_name' => 'customer_otp',
             'action_type' => 'password_reset_completed',

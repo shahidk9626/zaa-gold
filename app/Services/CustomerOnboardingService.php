@@ -2,18 +2,15 @@
 
 namespace App\Services;
 
-use App\Models\User;
-use App\Models\Kyc;
-use App\Models\CustomerDetail;
-use App\Models\ActivityLog;
 use App\Events\KycSubmittedEvent;
-use App\Events\KycApprovedEvent;
-use App\Events\KycRejectedEvent;
-use App\Events\ResubmissionRequestedEvent;
 use App\Events\ProfileReminderEvent;
+use App\Models\ActivityLog;
+use App\Models\Kyc;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Storage;
 
 class CustomerOnboardingService
 {
@@ -59,7 +56,7 @@ class CustomerOnboardingService
             ->latest('id')
             ->first();
 
-        if (!$latestKyc) {
+        if (! $latestKyc) {
             return 'Draft';
         }
 
@@ -184,7 +181,7 @@ class CustomerOnboardingService
             // Clean old files from storage before replacing them
             foreach (['pan_card', 'front_image', 'back_image', 'selfie', 'signature', 'bank_document', 'additional_documents'] as $fileField) {
                 if (isset($kycData[$fileField]) && $latestKyc->$fileField) {
-                    \Illuminate\Support\Facades\Storage::disk('public')->delete($latestKyc->$fileField);
+                    Storage::disk('public')->delete($latestKyc->$fileField);
                 }
             }
             $latestKyc->update($kycData);
@@ -229,13 +226,28 @@ class CustomerOnboardingService
 
     protected function parseBrowser($userAgent)
     {
-        if (empty($userAgent)) return 'Unknown';
-        if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) return 'Internet Explorer';
-        if (strpos($userAgent, 'Firefox') !== false) return 'Firefox';
-        if (strpos($userAgent, 'Chrome') !== false) return 'Chrome';
-        if (strpos($userAgent, 'Safari') !== false) return 'Safari';
-        if (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) return 'Opera';
-        if (strpos($userAgent, 'Edge') !== false) return 'Edge';
+        if (empty($userAgent)) {
+            return 'Unknown';
+        }
+        if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) {
+            return 'Internet Explorer';
+        }
+        if (strpos($userAgent, 'Firefox') !== false) {
+            return 'Firefox';
+        }
+        if (strpos($userAgent, 'Chrome') !== false) {
+            return 'Chrome';
+        }
+        if (strpos($userAgent, 'Safari') !== false) {
+            return 'Safari';
+        }
+        if (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) {
+            return 'Opera';
+        }
+        if (strpos($userAgent, 'Edge') !== false) {
+            return 'Edge';
+        }
+
         return 'Unknown';
     }
 }

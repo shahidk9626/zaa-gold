@@ -9,8 +9,6 @@ class CustomPDF extends BasePDF
     /**
      * Load a HTML string and inject Unicode-compatible styles globally.
      *
-     * @param string $string
-     * @param string|null $encoding
      * @return $this
      */
     public function loadHTML(string $string, ?string $encoding = null): self
@@ -24,9 +22,9 @@ class CustomPDF extends BasePDF
         </style>';
 
         if (strpos($string, '</head>') !== false) {
-            $string = str_replace('</head>', $unicodeStyle . '</head>', $string);
+            $string = str_replace('</head>', $unicodeStyle.'</head>', $string);
         } else {
-            $string = $unicodeStyle . $string;
+            $string = $unicodeStyle.$string;
         }
 
         return parent::loadHTML($string, $encoding);

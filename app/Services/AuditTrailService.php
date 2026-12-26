@@ -136,7 +136,7 @@ class AuditTrailService
 
     public function parseBrowser(?string $userAgent): string
     {
-        if (!$userAgent) {
+        if (! $userAgent) {
             return 'Unknown';
         }
 
@@ -153,7 +153,7 @@ class AuditTrailService
 
     public function parseDevice(?string $userAgent): string
     {
-        if (!$userAgent) {
+        if (! $userAgent) {
             return 'Unknown';
         }
 
@@ -166,7 +166,7 @@ class AuditTrailService
 
     public function parsePlatform(?string $userAgent): string
     {
-        if (!$userAgent) {
+        if (! $userAgent) {
             return 'Unknown';
         }
 
@@ -205,13 +205,13 @@ class AuditTrailService
 
     protected function isStatusChange(array $fields): bool
     {
-        return !empty($fields) && collect($fields)->contains(fn ($field) => str_contains($field, 'status'));
+        return ! empty($fields) && collect($fields)->contains(fn ($field) => str_contains($field, 'status'));
     }
 
     protected function description(string $module, int|string|null $recordId, string $action): string
     {
         $label = Str::headline($action);
 
-        return "{$label} in " . Str::headline($module) . ($recordId ? " (ID: {$recordId})" : '');
+        return "{$label} in ".Str::headline($module).($recordId ? " (ID: {$recordId})" : '');
     }
 }

@@ -4,9 +4,9 @@ namespace App\Services;
 
 use App\Models\DirectSaleOrder;
 use App\Models\DirectSalePayment;
-use App\Models\GoldPrice;
-use App\Models\Product;
 use App\Models\PaymentTransaction;
+use App\Models\Product;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -15,33 +15,32 @@ class DirectSaleOrderService
     public function __construct(
         protected DirectSalePricingService $pricingService,
         protected CashfreeService $cashfreeService
-    ) {
-    }
+    ) {}
 
     public function generateOrderNumber(): string
     {
         $year = now()->format('y');
-        $prefix = 'ZS' . $year;
+        $prefix = 'ZS'.$year;
 
         $latest = DirectSaleOrder::withTrashed()
-            ->where('order_number', 'like', $prefix . '%')
+            ->where('order_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . '000001';
+        if (! $latest) {
+            return $prefix.'000001';
         }
 
         $lastNumber = substr($latest->order_number, 4);
         $nextNumber = str_pad((int) $lastNumber + 1, 6, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 
     public function generateDraftOrderNumber(): string
     {
         do {
-            $ref = 'DSDRAFT-' . now()->format('ymdHis') . '-' . strtoupper(Str::random(4));
+            $ref = 'DSDRAFT-'.now()->format('ymdHis').'-'.strtoupper(Str::random(4));
         } while (DirectSaleOrder::withTrashed()->where('order_number', $ref)->exists());
 
         return $ref;
@@ -50,26 +49,26 @@ class DirectSaleOrderService
     public function generateReceiptNumber(): string
     {
         $year = now()->format('y');
-        $prefix = 'DSR' . $year;
+        $prefix = 'DSR'.$year;
 
-        $latest = DirectSalePayment::where('receipt_number', 'like', $prefix . '%')
+        $latest = DirectSalePayment::where('receipt_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . '000001';
+        if (! $latest) {
+            return $prefix.'000001';
         }
 
         $lastNumber = substr($latest->receipt_number, 5);
         $nextNumber = str_pad((int) $lastNumber + 1, 6, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 
     public function generateGatewayOrderId(): string
     {
         do {
-            $orderId = 'CFDS' . now()->format('ymdHis') . strtoupper(Str::random(6));
+            $orderId = 'CFDS'.now()->format('ymdHis').strtoupper(Str::random(6));
         } while (PaymentTransaction::where('gateway_order_id', $orderId)->exists());
 
         return $orderId;
@@ -84,7 +83,7 @@ class DirectSaleOrderService
         return DB::transaction(function () use ($product, $customerId) {
             $goldPrice = $this->pricingService->getLatestGoldPrice();
 
-            if (!$goldPrice) {
+            if (! $goldPrice) {
                 throw new \RuntimeException('Gold price is not available. Please try again later.');
             }
 
@@ -113,7 +112,7 @@ class DirectSaleOrderService
                 'payment_status' => 'Pending',
             ]);
 
-            $transactionNumber = 'TXN-DS-' . now()->format('ymdHis') . '-' . strtoupper(Str::random(6));
+            $transactionNumber = 'TXN-DS-'.now()->format('ymdHis').'-'.strtoupper(Str::random(6));
             $gatewayOrderId = $this->generateGatewayOrderId();
 
             $transaction = PaymentTransaction::create([
@@ -132,7 +131,7 @@ class DirectSaleOrderService
             ]);
 
             // Create Cashfree payment session
-            $customer = \App\Models\User::with('customerDetail')->find($customerId);
+            $customer = User::with('customerDetail')->find($customerId);
             $mobile = $customer->customerDetail->phone_number
                 ?? $customer->phone
                 ?? $customer->whatsapp_number
@@ -150,7 +149,7 @@ class DirectSaleOrderService
                     'customer_phone' => preg_replace('/\D+/', '', $mobile) ?: '9999999999',
                 ],
                 'order_meta' => [
-                    'return_url' => route('customer.direct-sale.callback', ['transaction' => $transaction->id], true) . '?order_id={order_id}',
+                    'return_url' => route('customer.direct-sale.callback', ['transaction' => $transaction->id], true).'?order_id={order_id}',
                     'notify_url' => route('payments.cashfree.webhook', [], true),
                 ],
                 'order_tags' => [

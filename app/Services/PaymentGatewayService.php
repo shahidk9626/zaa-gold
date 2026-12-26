@@ -8,9 +8,7 @@ use InvalidArgumentException;
 
 class PaymentGatewayService
 {
-    public function __construct(protected CashfreeService $cashfreeService)
-    {
-    }
+    public function __construct(protected CashfreeService $cashfreeService) {}
 
     public function generatePaymentSession(PaymentTransaction $transaction, array $payload): array
     {

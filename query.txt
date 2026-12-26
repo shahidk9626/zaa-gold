@@ -1,163 +1,26 @@
--- =============================================================================
--- Ready-to-Sell Feature: Production DB Migration Queries
--- Run these in order: Migration 1 → Migration 2 → Migration 3
--- =============================================================================
+-- Migration: 2026_12_18_100000_create_registration_otps_table.php
+
+create table `registration_otps` (
+    `id` bigint unsigned not null auto_increment primary key,
+    `mobile_number` varchar(20) not null,
+    `email` varchar(255) null,
+    `otp_hash` varchar(128) not null,
+    `purpose` varchar(50) not null default 'registration',
+    `ip_address` varchar(45) null,
+    `expires_at` timestamp not null,
+    `attempts` tinyint unsigned not null default '0',
+    `verified_at` timestamp null,
+    `created_at` timestamp null,
+    `updated_at` timestamp null
+) default character set utf8mb4 collate 'utf8mb4_unicode_ci';
+
+alter table `registration_otps` add index `registration_otps_mobile_number_purpose_index`(`mobile_number`, `purpose`);
+
+alter table `registration_otps` add index `registration_otps_ip_address_purpose_index`(`ip_address`, `purpose`);
+
+alter table `registration_otps` add index `registration_otps_created_at_index`(`created_at`);
 
 
--- =============================================================================
--- MIGRATION 1: Add product_type and charge config fields to products table
--- =============================================================================
+-- Migration: 2026_12_18_100100_add_mobile_verified_at_to_users_table.php
 
-ALTER TABLE `products`
-    ADD COLUMN `product_type` VARCHAR(20) NOT NULL DEFAULT 'emi' AFTER `id`,
-    ADD COLUMN `gst_on_gold_enabled` TINYINT(1) NOT NULL DEFAULT 0 AFTER `category`,
-    ADD COLUMN `gst_on_gold_percent` DECIMAL(5,2) NOT NULL DEFAULT 3.00 AFTER `gst_on_gold_enabled`,
-    ADD COLUMN `making_charge_enabled` TINYINT(1) NOT NULL DEFAULT 0 AFTER `gst_on_gold_percent`,
-    ADD COLUMN `making_charge_type` VARCHAR(20) NOT NULL DEFAULT 'percentage' AFTER `making_charge_enabled`,
-    ADD COLUMN `making_charge_value` DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER `making_charge_type`,
-    ADD COLUMN `storage_charge_enabled` TINYINT(1) NOT NULL DEFAULT 0 AFTER `making_charge_value`,
-    ADD COLUMN `storage_charge_type` VARCHAR(20) NOT NULL DEFAULT 'percentage' AFTER `storage_charge_enabled`,
-    ADD COLUMN `storage_charge_value` DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER `storage_charge_type`,
-    ADD COLUMN `gst_on_charges_enabled` TINYINT(1) NOT NULL DEFAULT 0 AFTER `storage_charge_value`,
-    ADD COLUMN `gst_on_charges_percent` DECIMAL(5,2) NOT NULL DEFAULT 18.00 AFTER `gst_on_charges_enabled`;
-
-
--- =============================================================================
--- MIGRATION 2: Create direct_sale_orders and direct_sale_payments tables
--- =============================================================================
-
-CREATE TABLE `direct_sale_orders` (
-    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    `order_number` VARCHAR(255) NOT NULL UNIQUE,
-    `customer_id` BIGINT UNSIGNED NOT NULL,
-    `product_id` BIGINT UNSIGNED NOT NULL,
-    `gold_price_id` BIGINT UNSIGNED NULL,
-    `gold_weight` DECIMAL(8,2) NOT NULL,
-    `gold_purity` DECIMAL(5,2) NOT NULL,
-    `gold_type` VARCHAR(10) NOT NULL DEFAULT '24K',
-    `locked_price_per_gram` DECIMAL(15,2) NOT NULL,
-    `locked_gold_value` DECIMAL(15,2) NOT NULL,
-    `gst_on_gold_percent` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
-    `gst_on_gold_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-    `making_charge_percent` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
-    `making_charge_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-    `storage_charge_percent` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
-    `storage_charge_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-    `gst_on_charges_percent` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
-    `gst_on_charges_amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-    `grand_total` DECIMAL(15,2) NOT NULL,
-    `order_status` VARCHAR(30) NOT NULL DEFAULT 'Pending',
-    `payment_status` VARCHAR(30) NOT NULL DEFAULT 'Pending',
-    `order_date` DATETIME NULL,
-    `remarks` TEXT NULL,
-    `created_by_id` BIGINT UNSIGNED NULL,
-    `updated_by_id` BIGINT UNSIGNED NULL,
-    `deleted_at` TIMESTAMP NULL,
-    `created_at` TIMESTAMP NULL,
-    `updated_at` TIMESTAMP NULL,
-    CONSTRAINT `direct_sale_orders_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
-    CONSTRAINT `direct_sale_orders_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `products`(`id`) ON DELETE CASCADE,
-    CONSTRAINT `direct_sale_orders_gold_price_id_foreign` FOREIGN KEY (`gold_price_id`) REFERENCES `gold_prices`(`id`) ON DELETE SET NULL,
-    CONSTRAINT `direct_sale_orders_created_by_id_foreign` FOREIGN KEY (`created_by_id`) REFERENCES `users`(`id`) ON DELETE SET NULL,
-    CONSTRAINT `direct_sale_orders_updated_by_id_foreign` FOREIGN KEY (`updated_by_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE `direct_sale_payments` (
-    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    `receipt_number` VARCHAR(255) NOT NULL UNIQUE,
-    `direct_sale_order_id` BIGINT UNSIGNED NOT NULL,
-    `customer_id` BIGINT UNSIGNED NOT NULL,
-    `amount_paid` DECIMAL(15,2) NOT NULL,
-    `payment_mode` VARCHAR(50) NOT NULL DEFAULT 'Online Gateway',
-    `transaction_reference` VARCHAR(255) NULL,
-    `status` VARCHAR(30) NOT NULL DEFAULT 'Paid',
-    `payment_date` DATETIME NOT NULL,
-    `remarks` TEXT NULL,
-    `created_by_id` BIGINT UNSIGNED NULL,
-    `updated_by_id` BIGINT UNSIGNED NULL,
-    `created_at` TIMESTAMP NULL,
-    `updated_at` TIMESTAMP NULL,
-    CONSTRAINT `direct_sale_payments_direct_sale_order_id_foreign` FOREIGN KEY (`direct_sale_order_id`) REFERENCES `direct_sale_orders`(`id`) ON DELETE CASCADE,
-    CONSTRAINT `direct_sale_payments_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
-    CONSTRAINT `direct_sale_payments_created_by_id_foreign` FOREIGN KEY (`created_by_id`) REFERENCES `users`(`id`) ON DELETE SET NULL,
-    CONSTRAINT `direct_sale_payments_updated_by_id_foreign` FOREIGN KEY (`updated_by_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-
--- =============================================================================
--- MIGRATION 3: Update payment_transactions and gst_invoices for direct sale
--- =============================================================================
-
--- Add direct_sale_order_id to payment_transactions
-ALTER TABLE `payment_transactions`
-    ADD COLUMN `direct_sale_order_id` BIGINT UNSIGNED NULL AFTER `booking_id`,
-    ADD CONSTRAINT `payment_transactions_direct_sale_order_id_foreign`
-        FOREIGN KEY (`direct_sale_order_id`) REFERENCES `direct_sale_orders`(`id`) ON DELETE SET NULL;
-
--- Add direct_sale_order_id and direct_sale_payment_id to gst_invoices
-ALTER TABLE `gst_invoices`
-    ADD COLUMN `direct_sale_order_id` BIGINT UNSIGNED NULL AFTER `booking_id`,
-    ADD COLUMN `direct_sale_payment_id` BIGINT UNSIGNED NULL AFTER `payment_id`,
-    ADD CONSTRAINT `gst_invoices_direct_sale_order_id_foreign`
-        FOREIGN KEY (`direct_sale_order_id`) REFERENCES `direct_sale_orders`(`id`) ON DELETE SET NULL,
-    ADD CONSTRAINT `gst_invoices_direct_sale_payment_id_foreign`
-        FOREIGN KEY (`direct_sale_payment_id`) REFERENCES `direct_sale_payments`(`id`) ON DELETE SET NULL;
-
--- Make booking_id and payment_id nullable on gst_invoices
--- (check actual column definitions in prod before running — adjust if types differ)
-ALTER TABLE `gst_invoices`
-    MODIFY COLUMN `booking_id` BIGINT UNSIGNED NULL,
-    MODIFY COLUMN `payment_id` BIGINT UNSIGNED NULL;
-
-
--- =============================================================================
--- Record migrations in the migrations table so artisan knows they are done
--- =============================================================================
-
-INSERT INTO `migrations` (`migration`, `batch`)
-SELECT '2026_12_02_000001_add_product_type_and_charges_to_products_table', COALESCE((SELECT MAX(`batch`) FROM `migrations`), 0) + 1
-WHERE NOT EXISTS (
-    SELECT 1 FROM `migrations` WHERE `migration` = '2026_12_02_000001_add_product_type_and_charges_to_products_table'
-);
-
-INSERT INTO `migrations` (`migration`, `batch`)
-SELECT '2026_12_02_000002_create_direct_sale_tables', (SELECT MAX(`batch`) FROM `migrations`)
-WHERE NOT EXISTS (
-    SELECT 1 FROM `migrations` WHERE `migration` = '2026_12_02_000002_create_direct_sale_tables'
-);
-
-INSERT INTO `migrations` (`migration`, `batch`)
-SELECT '2026_12_02_000003_update_payment_tables_for_direct_sale', (SELECT MAX(`batch`) FROM `migrations`)
-WHERE NOT EXISTS (
-    SELECT 1 FROM `migrations` WHERE `migration` = '2026_12_02_000003_update_payment_tables_for_direct_sale'
-);
-
-
--- =============================================================================
--- Customer-Specific Offers Feature: Production DB Migration Query
--- Migration 4: Create offer_customer pivot table
--- =============================================================================
-
-CREATE TABLE `offer_customer` (
-    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    `offer_id` BIGINT UNSIGNED NOT NULL,
-    `customer_id` BIGINT UNSIGNED NOT NULL,
-    `created_at` TIMESTAMP NULL,
-    `updated_at` TIMESTAMP NULL,
-    CONSTRAINT `offer_customer_offer_id_foreign`
-        FOREIGN KEY (`offer_id`) REFERENCES `offers`(`id`) ON DELETE CASCADE,
-    CONSTRAINT `offer_customer_customer_id_foreign`
-        FOREIGN KEY (`customer_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
-    UNIQUE KEY `offer_customer_offer_id_customer_id_unique` (`offer_id`, `customer_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-
--- =============================================================================
--- Record migration in the migrations table so artisan knows it is done
--- =============================================================================
-
-INSERT INTO `migrations` (`migration`, `batch`)
-SELECT '2026_12_02_000005_create_offer_customer_table', COALESCE((SELECT MAX(`batch`) FROM `migrations`), 0) + 1
-WHERE NOT EXISTS (
-    SELECT 1 FROM `migrations` WHERE `migration` = '2026_12_02_000005_create_offer_customer_table'
-);
+alter table `users` add `mobile_verified_at` timestamp null after `email_verified_at`;

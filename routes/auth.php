@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\Auth\RegistrationOtpController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,14 @@ Route::middleware('guest')->group(function () {
         ->name('register');
 
     Route::post('register', [RegisteredUserController::class, 'store']);
+
+    // Signup mobile OTP (AJAX) — send, resend, and verify before account creation.
+    Route::post('register/send-otp', [RegistrationOtpController::class, 'send'])
+        ->name('register.send-otp');
+    Route::post('register/resend-otp', [RegistrationOtpController::class, 'resend'])
+        ->name('register.resend-otp');
+    Route::post('register/verify-otp', [RegistrationOtpController::class, 'verify'])
+        ->name('register.verify-otp');
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');

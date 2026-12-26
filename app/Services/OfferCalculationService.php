@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
-use App\Models\Offer;
 use App\Models\EmiPlan;
+use App\Models\Offer;
+use App\Offers\Strategies\EmiDiscountStrategy;
+use App\Offers\Strategies\FixedAmountDiscountStrategy;
 use App\Offers\Strategies\OfferTypeStrategy;
 use App\Offers\Strategies\PercentageDiscountStrategy;
-use App\Offers\Strategies\FixedAmountDiscountStrategy;
-use App\Offers\Strategies\EmiDiscountStrategy;
 
 class OfferCalculationService
 {
@@ -15,9 +15,9 @@ class OfferCalculationService
 
     public function __construct()
     {
-        $this->registerStrategy('percentage', new PercentageDiscountStrategy());
-        $this->registerStrategy('fixed', new FixedAmountDiscountStrategy());
-        $this->registerStrategy('emi', new EmiDiscountStrategy());
+        $this->registerStrategy('percentage', new PercentageDiscountStrategy);
+        $this->registerStrategy('fixed', new FixedAmountDiscountStrategy);
+        $this->registerStrategy('emi', new EmiDiscountStrategy);
     }
 
     public function registerStrategy(string $type, OfferTypeStrategy $strategy): void
@@ -28,24 +28,23 @@ class OfferCalculationService
     public function getStrategy(string $type): OfferTypeStrategy
     {
         $type = strtolower($type);
-        if (!isset($this->strategies[$type])) {
+        if (! isset($this->strategies[$type])) {
             throw new \InvalidArgumentException("Offer type Strategy [{$type}] not supported.");
         }
+
         return $this->strategies[$type];
     }
 
     /**
      * Apply the selected offer to raw plan calculations
      *
-     * @param Offer $offer
-     * @param array $calculations Original calculations array from EmiCalculationService
-     * @param EmiPlan $plan
+     * @param  array  $calculations  Original calculations array from EmiCalculationService
      * @return array Updated calculations with offer snapshot parameters
      */
     public function applyOffer(Offer $offer, array $calculations, EmiPlan $plan): array
     {
         $strategy = $this->getStrategy($offer->offer_type);
-        
+
         $grandTotal = (float) ($calculations['grand_total'] ?? $calculations['total_payable'] ?? 0.00);
         $monthlyEmi = (float) ($calculations['installment'] ?? 0.00);
         $duration = (int) $plan->duration_months;
@@ -56,7 +55,7 @@ class OfferCalculationService
         $calculations['offer_id'] = $offer->id;
         $calculations['offer_name'] = $offer->offer_name;
         $calculations['offer_type'] = $offer->offer_type;
-        
+
         if ($offer->offer_type === 'percentage') {
             $calculations['offer_value'] = $offer->percentage;
         } elseif ($offer->offer_type === 'fixed') {

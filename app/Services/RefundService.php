@@ -34,7 +34,7 @@ class RefundService
         return $this->cancellationService->updateStatus($request, 'Refund Completed', $remark, [
             'refund_transaction_number' => $transactionNumber,
             'refund_mode' => $refundMode,
-            'refund_date' => $refundDate
+            'refund_date' => $refundDate,
         ]);
     }
 }

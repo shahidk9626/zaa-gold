@@ -2,17 +2,17 @@
 
 namespace App\Services;
 
-use App\Models\GoldBooking;
-use App\Models\CancellationRequest;
-use App\Models\ActivityLog;
-use App\Events\CancellationRequested;
 use App\Events\CancellationApproved;
 use App\Events\CancellationRejected;
+use App\Events\CancellationRequested;
 use App\Events\CustomerRetained;
-use App\Events\RefundInitiated;
 use App\Events\RefundCompleted;
-use Illuminate\Support\Facades\DB;
+use App\Events\RefundInitiated;
+use App\Models\ActivityLog;
+use App\Models\CancellationRequest;
+use App\Models\GoldBooking;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Request;
 
 class CancellationService
@@ -72,7 +72,7 @@ class CancellationService
             // Log activity
             $this->logActivity(
                 'cancellation_requested',
-                "Customer requested cancellation for Booking {$booking->booking_number}. Estimated refund: ₹" . number_format($refundDetails['refund_amount'], 2),
+                "Customer requested cancellation for Booking {$booking->booking_number}. Estimated refund: ₹".number_format($refundDetails['refund_amount'], 2),
                 $booking->id
             );
 
@@ -173,20 +173,20 @@ class CancellationService
     protected function generateRequestNumber(): string
     {
         $year = now()->format('y');
-        $prefix = "CAN" . $year;
+        $prefix = 'CAN'.$year;
 
-        $latest = CancellationRequest::withTrashed()->where('request_number', 'like', $prefix . '%')
+        $latest = CancellationRequest::withTrashed()->where('request_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . "0000001";
+        if (! $latest) {
+            return $prefix.'0000001';
         }
 
         $lastNumber = substr($latest->request_number, 5);
-        $nextNumber = str_pad((int)$lastNumber + 1, 7, '0', STR_PAD_LEFT);
+        $nextNumber = str_pad((int) $lastNumber + 1, 7, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 
     /**
@@ -196,13 +196,20 @@ class CancellationService
     {
         $userAgent = Request::header('User-Agent');
         $browser = 'Unknown';
-        if (!empty($userAgent)) {
-            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) $browser = 'Internet Explorer';
-            elseif (strpos($userAgent, 'Firefox') !== false) $browser = 'Firefox';
-            elseif (strpos($userAgent, 'Chrome') !== false) $browser = 'Chrome';
-            elseif (strpos($userAgent, 'Safari') !== false) $browser = 'Safari';
-            elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) $browser = 'Opera';
-            elseif (strpos($userAgent, 'Edge') !== false) $browser = 'Edge';
+        if (! empty($userAgent)) {
+            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) {
+                $browser = 'Internet Explorer';
+            } elseif (strpos($userAgent, 'Firefox') !== false) {
+                $browser = 'Firefox';
+            } elseif (strpos($userAgent, 'Chrome') !== false) {
+                $browser = 'Chrome';
+            } elseif (strpos($userAgent, 'Safari') !== false) {
+                $browser = 'Safari';
+            } elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) {
+                $browser = 'Opera';
+            } elseif (strpos($userAgent, 'Edge') !== false) {
+                $browser = 'Edge';
+            }
         }
 
         ActivityLog::create([

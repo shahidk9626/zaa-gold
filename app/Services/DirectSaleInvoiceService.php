@@ -5,11 +5,12 @@ namespace App\Services;
 use App\Models\DirectSaleOrder;
 use App\Models\DirectSalePayment;
 use App\Models\GstInvoice;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class DirectSaleInvoiceService
@@ -111,14 +112,14 @@ class DirectSaleInvoiceService
                 $qrPath = $this->generateInvoiceQrCode($invoice);
                 $invoice->qr_code = $qrPath;
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning("DirectSale QR generation failed for invoice {$invoiceNumber}: " . $e->getMessage());
+                Log::warning("DirectSale QR generation failed for invoice {$invoiceNumber}: ".$e->getMessage());
             }
 
             try {
                 $pdfPath = $this->generateInvoicePdf($invoice);
                 $invoice->pdf_path = $pdfPath;
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning("DirectSale PDF generation failed for invoice {$invoiceNumber}: " . $e->getMessage());
+                Log::warning("DirectSale PDF generation failed for invoice {$invoiceNumber}: ".$e->getMessage());
             }
 
             $invoice->save();
@@ -130,33 +131,33 @@ class DirectSaleInvoiceService
     public function generateInvoiceNumber(): string
     {
         $year = now()->format('y');
-        $prefix = 'DSI' . $year;
+        $prefix = 'DSI'.$year;
 
         $latest = GstInvoice::withTrashed()
-            ->where('invoice_number', 'like', $prefix . '%')
+            ->where('invoice_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . '000001';
+        if (! $latest) {
+            return $prefix.'000001';
         }
 
         $lastNumber = substr($latest->invoice_number, 5);
         $nextNumber = str_pad((int) $lastNumber + 1, 6, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 
     protected function generateInvoiceQrCode(GstInvoice $invoice): ?string
     {
-        if (!class_exists(\SimpleSoftwareIO\QrCode\Facades\QrCode::class)) {
+        if (! class_exists(QrCode::class)) {
             return null;
         }
 
-        $verifyUrl = url('/verify-invoice/' . $invoice->verification_token);
+        $verifyUrl = url('/verify-invoice/'.$invoice->verification_token);
         $qrContent = QrCode::format('png')->size(200)->generate($verifyUrl);
 
-        $path = 'invoices/qrcodes/ds_invoice_' . $invoice->id . '_' . $invoice->verification_token . '.png';
+        $path = 'invoices/qrcodes/ds_invoice_'.$invoice->id.'_'.$invoice->verification_token.'.png';
         Storage::disk('public')->put($path, $qrContent);
 
         return $path;
@@ -164,15 +165,15 @@ class DirectSaleInvoiceService
 
     protected function generateInvoicePdf(GstInvoice $invoice): ?string
     {
-        if (!class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+        if (! class_exists(Pdf::class)) {
             return null;
         }
 
         $pdf = Pdf::loadView('customer.certificates.direct-sale-invoice', ['invoice' => $invoice])
             ->setPaper('A4', 'portrait');
 
-        $filename = 'ds_invoice_' . $invoice->invoice_number . '.pdf';
-        $path = 'invoices/' . $filename;
+        $filename = 'ds_invoice_'.$invoice->invoice_number.'.pdf';
+        $path = 'invoices/'.$filename;
         Storage::disk('public')->put($path, $pdf->output());
 
         return $path;

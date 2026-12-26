@@ -17,13 +17,13 @@
     <form method="POST" action="{{ route('login') }}">
         @csrf
 
-        <!-- Email Address -->
+        <!-- Email or Mobile Number -->
         <div class="form-group mb-3">
-            <label for="email">Email Address</label>
-            <input id="email" type="email" name="email" 
-                   class="form-control @error('email') is-invalid @enderror" 
-                   value="{{ old('email') }}" required autofocus autocomplete="username" 
-                   placeholder="name@example.com" />
+            <label for="email">Email or Mobile Number</label>
+            <input id="email" type="text" name="email"
+                   class="form-control @error('email') is-invalid @enderror"
+                   value="{{ old('email') }}" required autofocus autocomplete="username"
+                   placeholder="name@example.com or mobile number" />
             @error('email')
                 <span class="invalid-feedback" role="alert">
                     <strong>{{ $message }}</strong>

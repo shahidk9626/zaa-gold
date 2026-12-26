@@ -2,25 +2,28 @@
 
 namespace App\Services;
 
-use App\Models\GoldBooking;
+use App\Models\ActivityLog;
 use App\Models\BookingEmiSchedule;
 use App\Models\BookingPayment;
-use App\Models\ActivityLog;
-use App\Models\BookingStatusHistory;
+use App\Models\CashCollectionRequest;
+use App\Models\GoldBooking;
+use App\Models\Offer;
 use App\Models\PaymentTransaction;
 use App\Models\User;
-use App\Services\EmiCalculationService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 class PaymentService
 {
     protected $emiService;
+
     protected $invoiceService;
+
     protected $paymentGatewayService;
+
     protected $financialService;
 
     public function __construct(
@@ -28,8 +31,7 @@ class PaymentService
         InvoiceService $invoiceService,
         PaymentGatewayService $paymentGatewayService,
         FinancialCalculationService $financialService
-    )
-    {
+    ) {
         $this->emiService = $emiService;
         $this->invoiceService = $invoiceService;
         $this->paymentGatewayService = $paymentGatewayService;
@@ -182,7 +184,7 @@ class PaymentService
     public function generateScheduleForBooking(GoldBooking $booking)
     {
         return DB::transaction(function () use ($booking) {
-            $offer = $booking->offer_id ? \App\Models\Offer::find($booking->offer_id) : null;
+            $offer = $booking->offer_id ? Offer::find($booking->offer_id) : null;
             $scheduleData = $this->emiService->generateSchedule($booking->emiPlan, $booking->locked_gold_value, $booking->booking_date, $offer);
 
             foreach ($scheduleData as $row) {
@@ -229,12 +231,12 @@ class PaymentService
     /**
      * Collect payment for an EMI installment (or partial payment)
      */
-    
     public function collectPayment(GoldBooking $booking, BookingEmiSchedule $schedule, array $data, $isFirstEmi = false)
     {
         if (in_array($booking->status, ['Cancelled', 'Refund Initiated', 'Refunded'])) {
             throw new \RuntimeException('This plan has been cancelled and no further EMI payments can be made.');
         }
+
         return DB::transaction(function () use ($booking, $schedule, $data, $isFirstEmi) {
             $paymentDate = isset($data['payment_date'])
                 ? (is_string($data['payment_date']) ? Carbon::parse($data['payment_date']) : clone $data['payment_date'])
@@ -243,14 +245,14 @@ class PaymentService
             if ($paymentDate->format('H:i:s') === '00:00:00') {
                 $paymentDate->setTimeFrom(now());
             }
-            
+
             // Calculate Late Fee if payment is past the due date (excluding first EMI)
             $lateFee = 0.00;
-            if (!$isFirstEmi && (clone $paymentDate)->startOfDay()->gt(Carbon::parse($schedule->due_date)->startOfDay())) {
-                $lateFee = (float)$this->emiService->calculateLateFee($booking->emiPlan, $schedule->emi_amount);
-                
+            if (! $isFirstEmi && (clone $paymentDate)->startOfDay()->gt(Carbon::parse($schedule->due_date)->startOfDay())) {
+                $lateFee = (float) $this->emiService->calculateLateFee($booking->emiPlan, $schedule->emi_amount);
+
                 if ($lateFee > 0) {
-                    $this->logActivity('late_fee_applied', "Late fee of ₹" . number_format($lateFee, 2) . " applied to EMI #{$schedule->installment_number} for Booking {$booking->booking_number}", $booking->id);
+                    $this->logActivity('late_fee_applied', 'Late fee of ₹'.number_format($lateFee, 2)." applied to EMI #{$schedule->installment_number} for Booking {$booking->booking_number}", $booking->id);
                 }
             }
 
@@ -296,23 +298,23 @@ class PaymentService
 
             $booking->refresh();
             $outstanding = $this->financialService->outstanding($booking);
-            $this->logActivity('outstanding_updated', "Outstanding updated for Booking {$booking->booking_number}. Remaining Balance: ₹" . number_format($outstanding, 2), $booking->id);
+            $this->logActivity('outstanding_updated', "Outstanding updated for Booking {$booking->booking_number}. Remaining Balance: ₹".number_format($outstanding, 2), $booking->id);
 
             // Log activities
             $actionType = $isFirstEmi ? 'first_emi_paid' : 'payment_collected';
-            $description = $isFirstEmi 
-                ? "First EMI of ₹" . number_format($payment->amount_paid, 2) . " paid automatically for Booking {$booking->booking_number}"
-                : "EMI Payment #{$schedule->installment_number} of ₹" . number_format($payment->amount_paid, 2) . " collected (Receipt: {$receiptNumber})";
-            
+            $description = $isFirstEmi
+                ? 'First EMI of ₹'.number_format($payment->amount_paid, 2)." paid automatically for Booking {$booking->booking_number}"
+                : "EMI Payment #{$schedule->installment_number} of ₹".number_format($payment->amount_paid, 2)." collected (Receipt: {$receiptNumber})";
+
             $this->logActivity($actionType, $description, $booking->id);
             $this->logActivity('receipt_generated', "Receipt {$receiptNumber} generated for Payment {$paymentNumber}", $booking->id);
 
             // Update Booking Status to ACTIVE if not already active
-            if (!in_array($booking->status, ['Active', 'Completed'], true)) {
+            if (! in_array($booking->status, ['Active', 'Completed'], true)) {
                 $booking->status = 'Active';
                 $booking->status_change_remarks = 'Activated automatically after first EMI payment.';
                 $booking->save();
-                
+
                 $this->logActivity('booking_activated', "Booking {$booking->booking_number} activated", $booking->id);
             }
 
@@ -333,20 +335,20 @@ class PaymentService
     public function generatePaymentNumber()
     {
         $year = now()->format('y'); // e.g. "26" for 2026
-        $prefix = "PAY" . $year;
+        $prefix = 'PAY'.$year;
 
-        $latest = BookingPayment::withTrashed()->where('payment_number', 'like', $prefix . '%')
+        $latest = BookingPayment::withTrashed()->where('payment_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . "0000001";
+        if (! $latest) {
+            return $prefix.'0000001';
         }
 
         $lastNumber = substr($latest->payment_number, 5);
-        $nextNumber = str_pad((int)$lastNumber + 1, 7, '0', STR_PAD_LEFT);
+        $nextNumber = str_pad((int) $lastNumber + 1, 7, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 
     /**
@@ -355,20 +357,20 @@ class PaymentService
     public function generateReceiptNumber()
     {
         $year = now()->format('y'); // e.g. "26" for 2026
-        $prefix = "RCP" . $year;
+        $prefix = 'RCP'.$year;
 
-        $latest = BookingPayment::withTrashed()->where('receipt_number', 'like', $prefix . '%')
+        $latest = BookingPayment::withTrashed()->where('receipt_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . "0000001";
+        if (! $latest) {
+            return $prefix.'0000001';
         }
 
         $lastNumber = substr($latest->receipt_number, 5);
-        $nextNumber = str_pad((int)$lastNumber + 1, 7, '0', STR_PAD_LEFT);
+        $nextNumber = str_pad((int) $lastNumber + 1, 7, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 
     public function generateTransactionNumber(): string
@@ -376,23 +378,23 @@ class PaymentService
         $year = now()->format('y');
         $prefix = "TXN{$year}";
 
-        $latest = PaymentTransaction::where('transaction_number', 'like', $prefix . '%')
+        $latest = PaymentTransaction::where('transaction_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . '0000001';
+        if (! $latest) {
+            return $prefix.'0000001';
         }
 
         $lastNumber = substr($latest->transaction_number, 5);
 
-        return $prefix . str_pad((int) $lastNumber + 1, 7, '0', STR_PAD_LEFT);
+        return $prefix.str_pad((int) $lastNumber + 1, 7, '0', STR_PAD_LEFT);
     }
 
     public function generateGatewayOrderId(): string
     {
         do {
-            $orderId = 'CFBOOK' . now()->format('ymdHis') . strtoupper(Str::random(6));
+            $orderId = 'CFBOOK'.now()->format('ymdHis').strtoupper(Str::random(6));
         } while (PaymentTransaction::where('gateway_order_id', $orderId)->exists());
 
         return $orderId;
@@ -432,7 +434,7 @@ class PaymentService
                 'customer_phone' => preg_replace('/\D+/', '', $mobile) ?: '9999999999',
             ],
             'order_meta' => [
-                'return_url' => $returnUrl . '?order_id={order_id}',
+                'return_url' => $returnUrl.'?order_id={order_id}',
                 'notify_url' => route('payments.cashfree.webhook', [], true),
             ],
             'order_tags' => [
@@ -462,7 +464,7 @@ class PaymentService
                 'customer_phone' => preg_replace('/\D+/', '', $mobile) ?: '9999999999',
             ],
             'order_meta' => [
-                'return_url' => route('payments.gateway.callback', ['transaction' => $transaction->id], true) . '?order_id={order_id}',
+                'return_url' => route('payments.gateway.callback', ['transaction' => $transaction->id], true).'?order_id={order_id}',
                 'notify_url' => route('payments.cashfree.webhook', [], true),
             ],
             'order_tags' => [
@@ -482,13 +484,20 @@ class PaymentService
     {
         $userAgent = Request::header('User-Agent');
         $browser = 'Unknown';
-        if (!empty($userAgent)) {
-            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) $browser = 'Internet Explorer';
-            elseif (strpos($userAgent, 'Firefox') !== false) $browser = 'Firefox';
-            elseif (strpos($userAgent, 'Chrome') !== false) $browser = 'Chrome';
-            elseif (strpos($userAgent, 'Safari') !== false) $browser = 'Safari';
-            elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) $browser = 'Opera';
-            elseif (strpos($userAgent, 'Edge') !== false) $browser = 'Edge';
+        if (! empty($userAgent)) {
+            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) {
+                $browser = 'Internet Explorer';
+            } elseif (strpos($userAgent, 'Firefox') !== false) {
+                $browser = 'Firefox';
+            } elseif (strpos($userAgent, 'Chrome') !== false) {
+                $browser = 'Chrome';
+            } elseif (strpos($userAgent, 'Safari') !== false) {
+                $browser = 'Safari';
+            } elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) {
+                $browser = 'Opera';
+            } elseif (strpos($userAgent, 'Edge') !== false) {
+                $browser = 'Edge';
+            }
         }
 
         ActivityLog::create([
@@ -513,6 +522,7 @@ class PaymentService
         if (in_array($booking->status, ['Cancelled', 'Refund Initiated', 'Refunded'])) {
             throw new \RuntimeException('This plan has been cancelled and no further EMI payments can be made.');
         }
+
         return DB::transaction(function () use ($booking, $data) {
             $bookingService = app(BookingService::class);
 
@@ -526,12 +536,12 @@ class PaymentService
             $booking->save();
 
             // 2. Generate Certificate
-            if (!$booking->certificate()->exists()) {
+            if (! $booking->certificate()->exists()) {
                 $bookingService->generateCertificate($booking);
             }
 
             // 3. Generate EMI Schedule
-            if (!BookingEmiSchedule::where('booking_id', $booking->id)->exists()) {
+            if (! BookingEmiSchedule::where('booking_id', $booking->id)->exists()) {
                 $this->generateScheduleForBooking($booking);
             }
 
@@ -546,7 +556,7 @@ class PaymentService
                 'customer_id' => $booking->customer_id,
                 'payment_type' => 'booking',
                 'gateway' => 'cash',
-                'gateway_order_id' => 'CSHBOOK' . now()->format('ymdHis') . strtoupper(Str::random(6)),
+                'gateway_order_id' => 'CSHBOOK'.now()->format('ymdHis').strtoupper(Str::random(6)),
                 'amount' => $booking->monthly_emi,
                 'currency' => 'INR',
                 'payment_status' => 'Pending Verification',
@@ -585,7 +595,7 @@ class PaymentService
             $firstEmi->save();
 
             // 8. Create Cash Collection Request
-            $ccr = \App\Models\CashCollectionRequest::create([
+            $ccr = CashCollectionRequest::create([
                 'collection_number' => $this->generateCollectionNumber(),
                 'transaction_id' => $transaction->id,
                 'booking_id' => $booking->id,
@@ -608,7 +618,7 @@ class PaymentService
                 'booking' => $booking,
                 'transaction' => $transaction,
                 'receipt' => $receipt,
-                'cash_collection_request' => $ccr
+                'cash_collection_request' => $ccr,
             ];
         });
     }
@@ -619,19 +629,19 @@ class PaymentService
     public function generateCollectionNumber()
     {
         $year = now()->format('y'); // e.g. "26" for 2026
-        $prefix = "CCR" . $year;
+        $prefix = 'CCR'.$year;
 
-        $latest = \App\Models\CashCollectionRequest::where('collection_number', 'like', $prefix . '%')
+        $latest = CashCollectionRequest::where('collection_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . "0000001";
+        if (! $latest) {
+            return $prefix.'0000001';
         }
 
         $lastNumber = substr($latest->collection_number, 5);
-        $nextNumber = str_pad((int)$lastNumber + 1, 7, '0', STR_PAD_LEFT);
+        $nextNumber = str_pad((int) $lastNumber + 1, 7, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 }

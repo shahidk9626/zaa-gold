@@ -2,22 +2,29 @@
 
 namespace App\Services;
 
+use App\Models\ActivityLog;
+use App\Models\BookingPayment;
+use App\Models\EmiPlan;
 use App\Models\GoldBooking;
+use App\Models\GoldPrice;
+use App\Models\Offer;
 use App\Models\PriceLockCertificate;
 use App\Models\Product;
-use App\Models\EmiPlan;
-use App\Models\GoldPrice;
+use App\Models\SystemSetting;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class BookingService
 {
     protected $pricingService;
+
     protected $emiService;
+
     protected $paymentService;
 
     public function __construct(ProductPricingService $pricingService, EmiCalculationService $emiService, PaymentService $paymentService)
@@ -39,17 +46,17 @@ class BookingService
 
             // 1. Calculate prices and plans
             $productPrice = $this->pricingService->calculateCurrentProductPrice($product);
-            $latestPrice = GoldPrice::where('status', 'active')->latest('effective_date')->first() 
+            $latestPrice = GoldPrice::where('status', 'active')->latest('effective_date')->first()
                 ?? GoldPrice::latest('effective_date')->first();
 
             $is22k = strtoupper($product->gold_type) === '22K';
             $pricePerGram = $latestPrice ? ($is22k ? $latestPrice->price_22k : $latestPrice->price_24k) : 0.00;
 
-            $offer = ($offerId && $offerId !== 'none' && $offerId !== 'null') ? \App\Models\Offer::find($offerId) : null;
+            $offer = ($offerId && $offerId !== 'none' && $offerId !== 'null') ? Offer::find($offerId) : null;
             $calculations = $this->emiService->calculate($plan, $productPrice, $offer);
 
             // 2. Create the Booking
-            $booking = new GoldBooking();
+            $booking = new GoldBooking;
             $booking->booking_number = $this->generateBookingNumber();
             $booking->customer_id = $customerId;
             $booking->product_id = $productId;
@@ -106,7 +113,7 @@ class BookingService
 
             // Log activities under the existing Activity Log schema
             $this->logBookingActivity('booking_created', "Booking {$booking->booking_number} created for Customer: {$customer->name}", $booking->id);
-            $this->logBookingActivity('price_locked', "Price locked at ₹" . number_format($pricePerGram, 2) . "/g for Booking {$booking->booking_number}", $booking->id);
+            $this->logBookingActivity('price_locked', 'Price locked at ₹'.number_format($pricePerGram, 2)."/g for Booking {$booking->booking_number}", $booking->id);
 
             // 3. Generate Price Lock Certificate
             $this->generateCertificate($booking);
@@ -143,8 +150,8 @@ class BookingService
 
             $is22k = strtoupper($product->gold_type) === '22K';
             $pricePerGram = $latestPrice ? ($is22k ? $latestPrice->price_22k : $latestPrice->price_24k) : 0.00;
-            
-            $offer = ($offerId && $offerId !== 'none' && $offerId !== 'null') ? \App\Models\Offer::find($offerId) : null;
+
+            $offer = ($offerId && $offerId !== 'none' && $offerId !== 'null') ? Offer::find($offerId) : null;
             $calculations = $this->emiService->calculate($plan, $productPrice, $offer);
 
             $bookingData = [
@@ -211,26 +218,26 @@ class BookingService
     public function generateBookingNumber()
     {
         $year = now()->format('y'); // e.g. "26" for 2026
-        $prefix = "ZG" . $year;
+        $prefix = 'ZG'.$year;
 
-        $latest = GoldBooking::withTrashed()->where('booking_number', 'like', $prefix . '%')
+        $latest = GoldBooking::withTrashed()->where('booking_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . "000001";
+        if (! $latest) {
+            return $prefix.'000001';
         }
 
         $lastNumber = substr($latest->booking_number, 4);
-        $nextNumber = str_pad((int)$lastNumber + 1, 6, '0', STR_PAD_LEFT);
+        $nextNumber = str_pad((int) $lastNumber + 1, 6, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 
     public function generateDraftBookingReference(): string
     {
         do {
-            $reference = 'DRAFT-' . now()->format('ymdHis') . '-' . strtoupper(Str::random(6));
+            $reference = 'DRAFT-'.now()->format('ymdHis').'-'.strtoupper(Str::random(6));
         } while (GoldBooking::withTrashed()->where('booking_number', $reference)->exists());
 
         return $reference;
@@ -242,20 +249,20 @@ class BookingService
     public function generateCertificateNumber()
     {
         $year = now()->format('y'); // e.g. "26" for 2026
-        $prefix = "PLC" . $year;
+        $prefix = 'PLC'.$year;
 
-        $latest = PriceLockCertificate::withTrashed()->where('certificate_number', 'like', $prefix . '%')
+        $latest = PriceLockCertificate::withTrashed()->where('certificate_number', 'like', $prefix.'%')
             ->latest('id')
             ->first();
 
-        if (!$latest) {
-            return $prefix . "000001";
+        if (! $latest) {
+            return $prefix.'000001';
         }
 
         $lastNumber = substr($latest->certificate_number, 5);
-        $nextNumber = str_pad((int)$lastNumber + 1, 6, '0', STR_PAD_LEFT);
+        $nextNumber = str_pad((int) $lastNumber + 1, 6, '0', STR_PAD_LEFT);
 
-        return $prefix . $nextNumber;
+        return $prefix.$nextNumber;
     }
 
     /**
@@ -263,7 +270,7 @@ class BookingService
      */
     public function generateCertificate(GoldBooking $booking)
     {
-        $certificate = new PriceLockCertificate();
+        $certificate = new PriceLockCertificate;
         $certificate->certificate_number = $this->generateCertificateNumber();
         $certificate->booking_id = $booking->id;
         $certificate->customer_id = $booking->customer_id;
@@ -295,10 +302,10 @@ class BookingService
      */
     public function generateQrCode(PriceLockCertificate $certificate)
     {
-        $verificationUrl = url("/admin/bookings/verify/" . $certificate->verification_token);
-        $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=" . urlencode($verificationUrl);
+        $verificationUrl = url('/admin/bookings/verify/'.$certificate->verification_token);
+        $qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data='.urlencode($verificationUrl);
 
-        $qrFilename = "qrcodes/PLC_" . $certificate->certificate_number . ".png";
+        $qrFilename = 'qrcodes/PLC_'.$certificate->certificate_number.'.png';
 
         try {
             $response = Http::timeout(10)->get($qrUrl);
@@ -338,20 +345,20 @@ class BookingService
             'total_payable' => $booking->grand_total,
             'installment' => $booking->monthly_emi,
             'completion_date' => $booking->estimated_completion_date->format('Y-m-d'),
-            'use_financial_engine' => (bool)($booking->gst_on_gold_amount > 0 || $booking->finance_charge_amount > 0 || $booking->storage_charge_amount > 0),
+            'use_financial_engine' => (bool) ($booking->gst_on_gold_amount > 0 || $booking->finance_charge_amount > 0 || $booking->storage_charge_amount > 0),
         ];
 
         // Format QR image content as base64 for PDF rendering reliability
         $qrBase64 = '';
         if ($certificate->qr_code && Storage::disk('public')->exists($certificate->qr_code)) {
             $qrContent = Storage::disk('public')->get($certificate->qr_code);
-            if (!empty($qrContent)) {
-                $qrBase64 = 'data:image/png;base64,' . base64_encode($qrContent);
+            if (! empty($qrContent)) {
+                $qrBase64 = 'data:image/png;base64,'.base64_encode($qrContent);
             }
         }
 
         // Retrieve payments summary for the certificate
-        $payments = \App\Models\BookingPayment::where('booking_id', $booking->id)->where('status', 'Paid')->get();
+        $payments = BookingPayment::where('booking_id', $booking->id)->where('status', 'Paid')->get();
         $firstPayment = $payments->sortBy('created_at')->first();
         $financialService = app(FinancialCalculationService::class);
         $amountPaid = $financialService->displayPaidTotal($booking, (float) $payments->sum('amount_paid'));
@@ -366,12 +373,12 @@ class BookingService
             'pricePerGram' => $pricePerGram,
             'calculations' => $calculations,
             'qrImageSrc' => $qrBase64,
-            'signatureImageSrc' => \App\Models\SystemSetting::getAuthorizedSignatureDataUri(),
+            'signatureImageSrc' => SystemSetting::getAuthorizedSignatureDataUri(),
             'firstPayment' => $firstPayment,
             'amountPaid' => $amountPaid,
             'outstandingAmount' => $outstandingAmount,
             'generatedAt' => $certificate->issued_at->format('d M Y, h:i A'),
-            'generatedBy' => User::find($certificate->created_by_id)->name ?? 'System'
+            'generatedBy' => User::find($certificate->created_by_id)->name ?? 'System',
         ];
     }
 
@@ -383,7 +390,7 @@ class BookingService
         $pdfData = $this->getCertificateData($certificate);
 
         $pdf = Pdf::loadView('admin.bookings.certificate-pdf', $pdfData);
-        $pdfPath = 'certificates/PLC_' . $certificate->certificate_number . '.pdf';
+        $pdfPath = 'certificates/PLC_'.$certificate->certificate_number.'.pdf';
 
         Storage::disk('public')->put($pdfPath, $pdf->output());
 
@@ -407,13 +414,13 @@ class BookingService
         $this->logBookingActivity('status_changed', "Booking status changed from {$oldStatus} to {$newStatus} for {$booking->booking_number}", $booking->id);
 
         if ($newStatus === 'Completed') {
-            $lastPayment = \App\Models\BookingPayment::where('booking_id', $booking->id)
+            $lastPayment = BookingPayment::where('booking_id', $booking->id)
                 ->where('status', 'Paid')
                 ->latest('payment_date')
                 ->first();
             if ($lastPayment) {
                 try {
-                    app(\App\Services\InvoiceService::class)->generateInvoice($lastPayment);
+                    app(InvoiceService::class)->generateInvoice($lastPayment);
                 } catch (\Exception $e) {
                     // Silently ignore if already generated or other issues
                 }
@@ -430,16 +437,23 @@ class BookingService
     {
         $userAgent = request()->header('User-Agent');
         $browser = 'Unknown';
-        if (!empty($userAgent)) {
-            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) $browser = 'Internet Explorer';
-            elseif (strpos($userAgent, 'Firefox') !== false) $browser = 'Firefox';
-            elseif (strpos($userAgent, 'Chrome') !== false) $browser = 'Chrome';
-            elseif (strpos($userAgent, 'Safari') !== false) $browser = 'Safari';
-            elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) $browser = 'Opera';
-            elseif (strpos($userAgent, 'Edge') !== false) $browser = 'Edge';
+        if (! empty($userAgent)) {
+            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) {
+                $browser = 'Internet Explorer';
+            } elseif (strpos($userAgent, 'Firefox') !== false) {
+                $browser = 'Firefox';
+            } elseif (strpos($userAgent, 'Chrome') !== false) {
+                $browser = 'Chrome';
+            } elseif (strpos($userAgent, 'Safari') !== false) {
+                $browser = 'Safari';
+            } elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) {
+                $browser = 'Opera';
+            } elseif (strpos($userAgent, 'Edge') !== false) {
+                $browser = 'Edge';
+            }
         }
 
-        \App\Models\ActivityLog::create([
+        ActivityLog::create([
             'module_name' => 'gold_booking',
             'record_id' => $recordId,
             'action_type' => $action,
@@ -458,17 +472,17 @@ class BookingService
      */
     public function getFinancialYearDates(?\DateTimeInterface $date = null): array
     {
-        $carbonDate = $date ? \Carbon\Carbon::instance($date) : \Carbon\Carbon::now();
+        $carbonDate = $date ? Carbon::instance($date) : Carbon::now();
         $year = $carbonDate->year;
-        
-        $startMonth = (int) \App\Models\SystemSetting::get('financial_year_start_month', 4);
-        $startDay = (int) \App\Models\SystemSetting::get('financial_year_start_day', 1);
+
+        $startMonth = (int) SystemSetting::get('financial_year_start_month', 4);
+        $startDay = (int) SystemSetting::get('financial_year_start_day', 1);
 
         if ($carbonDate->month < $startMonth || ($carbonDate->month == $startMonth && $carbonDate->day < $startDay)) {
-            $start = \Carbon\Carbon::create($year - 1, $startMonth, $startDay, 0, 0, 0);
+            $start = Carbon::create($year - 1, $startMonth, $startDay, 0, 0, 0);
             $end = $start->copy()->addYear()->subSecond();
         } else {
-            $start = \Carbon\Carbon::create($year, $startMonth, $startDay, 0, 0, 0);
+            $start = Carbon::create($year, $startMonth, $startDay, 0, 0, 0);
             $end = $start->copy()->addYear()->subSecond();
         }
 
@@ -480,7 +494,7 @@ class BookingService
      */
     public function getPurchasedWeightForFinancialYear(int $customerId, ?\DateTimeInterface $date = null): float
     {
-        list($start, $end) = $this->getFinancialYearDates($date);
+        [$start, $end] = $this->getFinancialYearDates($date);
 
         return (float) GoldBooking::where('customer_id', $customerId)
             ->whereIn('status', ['Booked', 'Active', 'Completed'])
@@ -493,7 +507,7 @@ class BookingService
      */
     public function getRemainingPurchaseLimit(int $customerId, ?\DateTimeInterface $date = null): float
     {
-        $maxLimit = (float) \App\Models\SystemSetting::get('customer_max_purchase_grams', 100.00);
+        $maxLimit = (float) SystemSetting::get('customer_max_purchase_grams', 100.00);
         $purchased = $this->getPurchasedWeightForFinancialYear($customerId, $date);
 
         return max(0.00, $maxLimit - $purchased);
@@ -505,6 +519,7 @@ class BookingService
     public function canPurchaseGold(int $customerId, float $newPurchaseWeight, ?\DateTimeInterface $date = null): bool
     {
         $remaining = $this->getRemainingPurchaseLimit($customerId, $date);
+
         return $newPurchaseWeight <= $remaining;
     }
 }

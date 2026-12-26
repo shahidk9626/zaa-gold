@@ -17,9 +17,7 @@ use Illuminate\View\View;
 
 class NewPasswordController extends Controller
 {
-    public function __construct(protected AuditTrailService $auditTrailService)
-    {
-    }
+    public function __construct(protected AuditTrailService $auditTrailService) {}
 
     /**
      * Display the password reset view.

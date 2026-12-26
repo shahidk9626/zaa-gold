@@ -2,15 +2,14 @@
 
 namespace App\Services;
 
-use App\Models\GoldInspectionEnquiry;
-use App\Models\ActivityLog;
 use App\Mail\GoldInspectionAdminNotificationMail;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Log;
+use App\Models\ActivityLog;
+use App\Models\GoldInspectionEnquiry;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Request;
-use Illuminate\Support\Facades\Storage;
 
 class GoldInspectionEnquiryService
 {
@@ -21,23 +20,23 @@ class GoldInspectionEnquiryService
     {
         $query = GoldInspectionEnquiry::with(['reviewer'])->latest();
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $search = $filters['search'];
             $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', '%' . $search . '%')
-                  ->orWhere('phone', 'like', '%' . $search . '%')
-                  ->orWhere('id', 'like', '%' . $search . '%')
-                  ->orWhere('gold_type', 'like', '%' . $search . '%')
-                  ->orWhere('gold_location', 'like', '%' . $search . '%');
+                $q->where('name', 'like', '%'.$search.'%')
+                    ->orWhere('phone', 'like', '%'.$search.'%')
+                    ->orWhere('id', 'like', '%'.$search.'%')
+                    ->orWhere('gold_type', 'like', '%'.$search.'%')
+                    ->orWhere('gold_location', 'like', '%'.$search.'%');
             });
         }
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['start_date']) && !empty($filters['end_date'])) {
-            $query->whereBetween('created_at', [$filters['start_date'] . ' 00:00:00', $filters['end_date'] . ' 23:59:59']);
+        if (! empty($filters['start_date']) && ! empty($filters['end_date'])) {
+            $query->whereBetween('created_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
         }
 
         return $query->paginate($perPage)->withQueryString();
@@ -51,7 +50,7 @@ class GoldInspectionEnquiryService
         DB::beginTransaction();
         try {
             $photoPaths = [];
-            if (!empty($data['photos']) && is_array($data['photos'])) {
+            if (! empty($data['photos']) && is_array($data['photos'])) {
                 foreach ($data['photos'] as $file) {
                     if ($file->isValid()) {
                         $photoPaths[] = $file->store('inspections/photos', 'public');
@@ -81,7 +80,7 @@ class GoldInspectionEnquiryService
         try {
             Mail::to('deshahid9626@gmail.com')->queue(new GoldInspectionAdminNotificationMail($enquiry));
         } catch (\Exception $e) {
-            Log::error("Failed to queue admin gold inspection enquiry notification mail: " . $e->getMessage());
+            Log::error('Failed to queue admin gold inspection enquiry notification mail: '.$e->getMessage());
         }
 
         return $enquiry;
@@ -94,7 +93,7 @@ class GoldInspectionEnquiryService
     {
         $oldStatus = $enquiry->status;
         $enquiry->status = $status;
-        
+
         if ($remarks !== null) {
             $enquiry->admin_remark = $remarks;
         }
@@ -109,7 +108,7 @@ class GoldInspectionEnquiryService
             'inspection',
             $enquiry->id,
             'status_updated',
-            "Gold Inspection Enquiry Status updated from '{$oldStatus}' to '{$status}'." . ($remarks ? " Remarks: {$remarks}" : "")
+            "Gold Inspection Enquiry Status updated from '{$oldStatus}' to '{$status}'.".($remarks ? " Remarks: {$remarks}" : '')
         );
     }
 
@@ -132,13 +131,20 @@ class GoldInspectionEnquiryService
     {
         $userAgent = Request::header('User-Agent');
         $browser = 'Unknown';
-        if (!empty($userAgent)) {
-            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) $browser = 'Internet Explorer';
-            elseif (strpos($userAgent, 'Firefox') !== false) $browser = 'Firefox';
-            elseif (strpos($userAgent, 'Chrome') !== false) $browser = 'Chrome';
-            elseif (strpos($userAgent, 'Safari') !== false) $browser = 'Safari';
-            elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) $browser = 'Opera';
-            elseif (strpos($userAgent, 'Edge') !== false) $browser = 'Edge';
+        if (! empty($userAgent)) {
+            if (strpos($userAgent, 'MSIE') !== false || strpos($userAgent, 'Trident') !== false) {
+                $browser = 'Internet Explorer';
+            } elseif (strpos($userAgent, 'Firefox') !== false) {
+                $browser = 'Firefox';
+            } elseif (strpos($userAgent, 'Chrome') !== false) {
+                $browser = 'Chrome';
+            } elseif (strpos($userAgent, 'Safari') !== false) {
+                $browser = 'Safari';
+            } elseif (strpos($userAgent, 'Opera') !== false || strpos($userAgent, 'OPR') !== false) {
+                $browser = 'Opera';
+            } elseif (strpos($userAgent, 'Edge') !== false) {
+                $browser = 'Edge';
+            }
         }
 
         ActivityLog::create([
