@@ -63,41 +63,45 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($referrals as $ref)
+                            @foreach($referrals as $referredUser)
                                 @php
-                                    $statusClass = match($ref->status) {
+                                    $ref = $referredUser->customerReferral;
+                                    $status = $ref->status ?? 'Registered';
+                                    $statusClass = match($status) {
                                         'Completed' => 'badge-success',
                                         'Pending' => 'badge-warning text-dark',
                                         'Under Review' => 'badge-info',
                                         'Approved' => 'badge-primary',
                                         'Rejected' => 'badge-danger',
+                                        'Registered' => 'badge-secondary',
                                         default => 'badge-secondary',
                                     };
+                                    $referredAt = $ref->referred_at ?? $referredUser->created_at;
                                 @endphp
                                 <tr>
-                                    <td>{{ $ref->referred_at ? $ref->referred_at->format('d M Y') : $ref->created_at->format('d M Y') }}</td>
+                                    <td>{{ $referredAt ? $referredAt->format('d M Y') : 'N/A' }}</td>
                                     <td>
-                                        <span class="font-weight-bold">{{ $ref->customer->name ?? 'N/A' }}</span>
+                                        <span class="font-weight-bold">{{ $referredUser->name ?? 'N/A' }}</span>
                                     </td>
                                     <td>
-                                        @if($ref->booking)
+                                        @if($ref && $ref->booking)
                                             <span class="d-block font-weight-bold text-primary">#{{ $ref->booking->booking_number }}</span>
                                             <small class="text-muted">{{ $ref->booking->product?->name }} ({{ $ref->booking->duration_months }} mo)</small>
                                         @else
                                             <span class="text-muted">N/A</span>
                                         @endif
                                     </td>
-                                    <td>{{ $ref->gold_weight ? number_format($ref->gold_weight, 3) . ' g' : 'N/A' }}</td>
+                                    <td>{{ $ref && $ref->gold_weight ? number_format($ref->gold_weight, 3) . ' g' : 'N/A' }}</td>
                                     <td>₹{{ number_format($ref->cashback_rate ?? 0, 2) }} / g</td>
                                     <td class="font-weight-bold">₹{{ number_format($ref->cashback_amount ?? 0, 2) }}</td>
                                     <td class="text-center">
-                                        <span class="badge {{ $statusClass }} font-weight-bold">{{ $ref->status }}</span>
-                                        @if($ref->status === 'Completed' && $ref->payment_reference_number)
+                                        <span class="badge {{ $statusClass }} font-weight-bold">{{ $status }}</span>
+                                        @if($ref && $ref->status === 'Completed' && $ref->payment_reference_number)
                                             <small class="d-block text-muted mt-1">Ref: {{ $ref->payment_reference_number }}</small>
                                         @endif
                                     </td>
                                 </tr>
-                                @if($ref->admin_remark || ($ref->status === 'Completed' && $ref->payment_reference_number))
+                                @if($ref && ($ref->admin_remark || ($ref->status === 'Completed' && $ref->payment_reference_number)))
                                     <tr class="table-info">
                                         <td colspan="7" class="small py-2">
                                             @if($ref->admin_remark)
