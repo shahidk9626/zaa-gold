@@ -262,7 +262,8 @@
                     Bhogadi, Gaddige Main Road,<br>
                     Mysuru - 570026, Karnataka<br>
                     📞 7337616333 &nbsp;|&nbsp; ✉ support@aurongold.in<br>
-                    🌐 www.aurongold.in
+                    🌐 www.aurongold.in<br>
+                    GSTIN: 29ABGCA5054L1ZB
                 </td>
             </tr>
         </table>
@@ -491,7 +492,8 @@
                     Bhogadi, Gaddige Main Road,<br>
                     Mysuru - 570026, Karnataka<br>
                     📞 7337616333 &nbsp;|&nbsp; ✉ support@aurongold.in<br>
-                    🌐 www.aurongold.in
+                    🌐 www.aurongold.in<br>
+                    GSTIN: 29ABGCA5054L1ZB
                 </td>
             </tr>
         </table>

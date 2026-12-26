@@ -279,7 +279,8 @@
                         📍 73, 1st Floor, Samathawoods Layout, Bhogadi,<br>
                         Gaddige Main Road, Mysuru - 570026<br>
                         📞 7337616333 &nbsp;|&nbsp; ✉ support@aurongold.in<br>
-                        🌐 www.aurongold.in
+                        🌐 www.aurongold.in<br>
+                        GSTIN: 29ABGCA5054L1ZB
                     </div>
                 </td>
             </tr>
