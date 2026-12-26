@@ -366,7 +366,7 @@
                         <strong>{{ $product->name ?? '1 g 24KT (999) Fine Gold' }}</strong><br>
                         <span style="font-size: 7.5px; color: #555555;">Gold Value ({{ $booking->gold_type ?? '24KT' }})</span>
                     </td>
-                    <td align="center">7108</td>
+                    <td align="center">71081200</td>
                     <td align="center">{{ number_format($goldWeight, 3) }}</td>
                     <td align="center">Gram</td>
                     <td align="right">₹{{ number_format($lockedPrice > 0 ? $lockedPrice : ($goldValue / max(0.001, $goldWeight)), 2) }}</td>
